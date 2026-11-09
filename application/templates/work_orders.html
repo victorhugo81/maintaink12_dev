@@ -168,7 +168,7 @@
                   <td>
                     <div class="d-flex px-2 py-1"><div class="d-flex flex-column justify-content-center">
                       <a href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}"><h6 class="mb-0 text-sm">{{ wo.wo_number }}</h6></a>
-                      <span class="text-secondary text-xs font-weight-bold text-truncate" style="max-width: 260px;">{{ wo.title }}</span>
+                      <span class="text-secondary text-xs font-weight-bold text-truncate" style="max-width: 120px;">{{ wo.title }}</span>
                     </div></div>
                   </td>
                   <td><span class="badge bg-{{ wo.priority.color }}">{{ wo.priority.name }}</span></td>

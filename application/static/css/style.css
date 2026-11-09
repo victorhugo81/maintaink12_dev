@@ -15,10 +15,10 @@
 :root,
 [data-bs-theme=light] {
   /* ── Brand ── */
-  --bs-main-color-primary:  #2563EB;
+  --bs-main-color-primary:  #083D5D;
   --bs-main-color-secondary:#083D5D;
 
-  --color-primary:  #2563EB;
+  --color-primary:  #083D5D;
   --color-primary-dark: #1D4ED8;
 
   --color-primary-tint:  #EFF6FF;
@@ -57,7 +57,7 @@
   --input-color-border:  var(--color-border-strong);
 
   /* ── Sidebar (dark surface) ── */
-  --color-sidebar-bg:       #0F172A;
+  --color-sidebar-bg:       #083D5D;
   --color-sidebar-border:   rgba(255,255,255,0.10);
   --color-sidebar-text:     rgba(255,255,255,0.68);
   --color-sidebar-text-hi:  #ffffff;
@@ -706,7 +706,7 @@ a.user-welcome:hover { color: var(--color-primary); text-decoration: none; }
 
 .table {
   --table-border: #E2E8F0;
-  --table-header-bg: #334155;
+  --table-header-bg: #F3794C;
   --table-row-bg: #FFFFFF;
   --table-row-alt: #F8FAFC;
   --table-row-hover: #EEF3F8;
@@ -732,7 +732,8 @@ a.user-welcome:hover { color: var(--color-primary); text-decoration: none; }
 .table thead {
   --bs-table-bg: var(--table-header-bg);
   --bs-table-color: #FFFFFF;
-  --bs-table-cell-padding-y: 0.8rem;
+  --bs-table-cell-padding-y: 1.25rem;
+  height: 2rem;
 }
 
 .table-per-page-section { width: 95%; margin: 0 auto; padding-bottom: 1.5rem; }
