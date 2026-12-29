@@ -13,8 +13,8 @@ class Config:
     # Database connection string, with a fallback for development
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL', 'sqlite:///app.db')
 
-    # Recycle MySQL connections before the server-side idle timeout (~8 h)
-    SQLALCHEMY_POOL_RECYCLE = 3600
+    # Replace connections that died (database restart) or sat idle too long
+    SQLALCHEMY_ENGINE_OPTIONS = {'pool_pre_ping': True, 'pool_recycle': 3600}
 
     # Flask-Limiter storage: set RATELIMIT_STORAGE_URI=redis://... in production
     RATELIMIT_STORAGE_URI = os.environ.get('RATELIMIT_STORAGE_URI', 'memory://')

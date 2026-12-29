@@ -169,6 +169,9 @@ with app.app_context():
         db.session.commit()
         print(f"Inspection templates: {templates_added} added, {items_added} checklist items added.")
 
+        from application.db_utils import sync_postgres_sequences
+        sync_postgres_sequences(db)
+
         print("All data seeded successfully.")
 
     except SQLAlchemyError as err:

@@ -9,6 +9,16 @@ Maintaink12 started as a copy of the [AssistItK12](https://github.com/victorhugo
 codebase (see docs/PROJECT_PLAN.md) — this changelog covers Maintaink12's own history from
 that point forward, not AssistItK12's.
 
+## [Unreleased]
+
+### Added
+- Docker setup (`Dockerfile`, `docker-compose.yml`, `.env.example`) running the app with
+  PostgreSQL and Redis. Tables are created, or migrations applied, on start.
+- PostgreSQL support; MySQL and SQLite still work.
+
+### Changed
+- `installation/create_env.py` now sets up a PostgreSQL database instead of a MySQL one.
+
 ## [0.14.0] - 2026-10-04
 
 ### Added

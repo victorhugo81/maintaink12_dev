@@ -1,73 +1,64 @@
-# create_env.py
+"""
+Create a PostgreSQL database and user, and write a matching .env file.
+
+For running WITHOUT Docker. With Docker, copy .env.example to .env instead.
+"""
 import os
-import re
 import secrets
-import pymysql
-import random
-import string
+import sys
 from getpass import getpass
 
+import psycopg
+from psycopg import sql
+from sqlalchemy import URL
+
+env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '.env'))
+
+# Checked first, so we never create a database whose password is then lost
+if os.path.exists(env_path):
+    sys.exit(f"⚠️ {env_path} already exists. Move it away first; nothing was changed.")
+
 # Step 1: Prompt user input
-host = input("Enter MySQL host (default: localhost): ") or "localhost"
-root_user = input("Enter MySQL root username (e.g., root): ")
-root_pass = getpass("Enter MySQL root password: ")
+host = input("Enter PostgreSQL host (default: localhost): ") or "localhost"
+port = int(input("Enter PostgreSQL port (default: 5432): ") or 5432)
+admin_user = input("Enter PostgreSQL admin username (default: postgres): ") or "postgres"
+admin_pass = getpass("Enter PostgreSQL admin password: ")
 
 # Step 2: Generate secret key, database name, user/pass
 secret_key = secrets.token_urlsafe(32)
-random_prefix = ''.join(random.choices('abcdefghijklmnopqrstuvwxyz0123456789', k=5))
-database_name = f"{random_prefix}_maintaink12"
-new_db_user = f"user_{random_prefix}"
-new_db_pass = secrets.token_urlsafe(16)
+suffix = secrets.token_hex(3)
+database_name = f"maintaink12_{suffix}"
+new_db_user = f"user_{suffix}"
+new_db_pass = secrets.token_hex(24)
 
-# Defense in depth: these identifiers are generated above from a fixed
-# alphanumeric alphabet, not user input, but DDL statements can't use
-# parameterized placeholders for identifiers — so assert the shape held
-# rather than trusting it implicitly before interpolating into SQL.
-assert re.fullmatch(r'[a-z0-9_]+', database_name), "unexpected database name"
-assert re.fullmatch(r'[a-z0-9_]+', new_db_user), "unexpected db user name"
-
-# Step 3: Connect to MySQL and create DB + user
+# Step 3: Connect to PostgreSQL and create the user + a database it owns
 try:
-    connection = pymysql.connect(host=host, user=root_user, password=root_pass)
-    cursor = connection.cursor()
+    # CREATE DATABASE cannot run inside a transaction, hence autocommit
+    with psycopg.connect(host=host, port=port, user=admin_user, password=admin_pass,
+                         dbname='postgres', autocommit=True) as connection:
+        user_id = sql.Identifier(new_db_user)
+        connection.execute(sql.SQL("CREATE USER {} PASSWORD {}").format(user_id, sql.Literal(new_db_pass)))
+        # Needed to assign ownership when the admin is not a superuser (managed hosting)
+        connection.execute(sql.SQL("GRANT {} TO CURRENT_USER").format(user_id))
+        connection.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(database_name), user_id))
+except psycopg.Error as e:
+    sys.exit(f"❌ PostgreSQL Error: {e}")
 
-    cursor.execute(f"CREATE DATABASE IF NOT EXISTS {database_name}")
-    cursor.execute(
-        f"CREATE USER IF NOT EXISTS '{new_db_user}'@'%%' IDENTIFIED BY %s",
-        (new_db_pass,)
-    )
-    cursor.execute(f"GRANT ALL PRIVILEGES ON {database_name}.* TO '{new_db_user}'@'%'")
-    cursor.execute("FLUSH PRIVILEGES")
+print(f"✅ PostgreSQL user '{new_db_user}' created.")
+print(f"✅ Database '{database_name}' created.")
 
-    print(f"✅ Database '{database_name}' created.")
-    print(f"✅ MySQL user '{new_db_user}' created.")
-
-except pymysql.MySQLError as e:
-    print(f"❌ MySQL Error: {e}")
-    exit(1)
-finally:
-    if connection:
-        connection.close()
-
-# Step 4: Write to .env
-# FLASK_CONFIG=development here matches this script's purpose (local/first-time
-# setup) — create_app() defaults to ProductionConfig when it's unset, which
-# then requires a persistent RATELIMIT_STORAGE_URI (e.g. Redis) and would
-# otherwise fail immediately on the very next step (seed_data.py). Change to
-# 'production' — and set RATELIMIT_STORAGE_URI to a real Redis URL — when
-# deploying this for real.
+# Step 4: Write .env
+# FLASK_CONFIG=development suits local/first-time setup. For a real deployment
+# use 'production' and set RATELIMIT_STORAGE_URI to a Redis URL; the app
+# refuses to start in production without one.
+database_url = URL.create('postgresql+psycopg', new_db_user, new_db_pass, host, port, database_name)
 env_content = f"""# .env file
 FLASK_CONFIG=development
 SECRET_KEY={secret_key}
-DATABASE_URL=mysql+pymysql://{new_db_user}:{new_db_pass}@{host}/{database_name}
+DATABASE_URL={database_url.render_as_string(hide_password=False)}
 """
-
-root_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-env_path = os.path.join(root_path, '.env')
-
-if not os.path.exists(env_path):
-    with open(env_path, "w") as f:
-        f.write(env_content)
-    print("✅ .env file created in project root.")
-else:
-    print("⚠️ .env already exists in project root. Skipping write.")
+# Readable by the owner only: it holds the database password
+with open(os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+    f.write(env_content)
+print("✅ .env file created in project root.")
+print("Next: run installation/init_db.py, then installation/seed_data.py")

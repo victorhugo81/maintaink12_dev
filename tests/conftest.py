@@ -2,6 +2,7 @@
 Pytest fixtures for the AssistITK12 test suite.
 
 Uses a SQLite in-memory database so tests never touch the real database.
+Set TEST_DATABASE_URL to an EMPTY throwaway database to run on PostgreSQL.
 CSRF and rate-limiting are disabled for test simplicity.
 """
 import pytest
@@ -25,7 +26,7 @@ def app():
     class TestingConfig(Config):
         TESTING = True
         DEBUG = False
-        SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
+        SQLALCHEMY_DATABASE_URI = os.environ.get('TEST_DATABASE_URL', 'sqlite:///:memory:')
         WTF_CSRF_ENABLED = False
         RATELIMIT_ENABLED = False
         SECRET_KEY = 'test-secret-key-for-pytest'
@@ -118,6 +119,9 @@ def _seed_base_data(db, app):
     # Work order priorities/categories (Maintaink12 Phase 3)
     from application.reference_data import seed_reference_data
     seed_reference_data(db)
+
+    from application.db_utils import sync_postgres_sequences
+    sync_postgres_sequences(db)
 
 
 # ---------------------------------------------------------------------------

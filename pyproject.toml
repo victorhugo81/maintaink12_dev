@@ -20,6 +20,9 @@ dependencies = [
     "flask-apscheduler>=1.13.1",
     "idna>=3.15",
     "qrcode[pil]>=8.0",
+    "psycopg[binary]>=3.2",
+    "gunicorn>=23.0",
+    "redis>=5.0",
 ]
 
 [dependency-groups]

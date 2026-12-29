@@ -1,57 +1,229 @@
 # Maintaink12
 
-A CMMS for K-12 district Maintenance & Operations (M&O) departments — built on the
-[AssistItK12](https://github.com/victorhugo81/assistitk12) codebase (Flask + Bootstrap +
-MySQL). Maintaink12 is a separate project from AssistItK12 (no shared git history); it
-started as a copy of that codebase and diverges from there.
+![Maintaink12 logo](application/static/img/logo.png)
 
-Covers the full M&O workflow: Facilities/Rooms/Assets with condition tracking and QR
-codes; Work Orders with a status-transition workflow, labor/material cost tracking, and
-Vendor assignment; Preventive Maintenance plans that auto-generate work orders on a
-schedule; a Facilities Audit workflow (checklist-based room-by-room walkthroughs, grouped
-into yearly Inspection Cycles, with completion-% rollups); Capital Projects and
-Asset-Risk/Capital-Replacement scoring; SLA targets with breach/warning tracking and an
-automated notification sweep; a role-based M&O Dashboard and a CSV-exportable Reports
-section; global search and a generalized CSV import tool; and an automatic, field-level
-audit log.
+A CMMS for K-12 district Maintenance & Operations (M&O) departments, built with Flask,
+Bootstrap and PostgreSQL. It started as a copy of
+[AssistItK12](https://github.com/victorhugo81/assistitk12) and is now a separate project.
 
-See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the full vision, data model, and
-canonical KPI list, and [`docs/MAINTAINK12_PLAN_AND_PROMPTS.md`](docs/MAINTAINK12_PLAN_AND_PROMPTS.md)
-for the phased build-out this repo follows. [`application/CLAUDE.md`](application/CLAUDE.md)
-documents the architecture and conventions in more detail.
+## Features
 
-## Running the app
+- **Facilities, rooms and assets** with condition tracking and QR codes
+- **Work orders** with a status workflow, labor and material costs, and vendor assignment
+- **Preventive maintenance** plans that generate work orders on a schedule
+- **Facilities audits**: checklist-based room-by-room walkthroughs, grouped into yearly
+  inspection cycles with completion percentages
+- **Capital projects**, asset risk scores and capital replacement planning
+- **SLA targets** with warning and breach tracking, and automatic notifications
+- **Role-based dashboard** and reports that export to CSV
+- **Global search**, CSV import and a field-level audit log
 
-Dependencies are managed with [uv](https://github.com/astral-sh/uv):
+## Screenshots
+
+Shown with made-up demo data.
+
+### Login
+
+![Login screen](docs/screenshots/login.png)
+
+### Dashboard
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Work orders
+
+![Work order list](docs/screenshots/work-orders.png)
+
+### New work order
+
+![New work order form](docs/screenshots/new-work-order.png)
+
+## Quick start with Docker
+
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
+
+1. Create your settings file:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. In `.env`, fill in `SECRET_KEY` and `POSTGRES_PASSWORD`. Generate a separate value for
+   each with `openssl rand -hex 32`.
+
+3. Start the app, PostgreSQL and Redis (used for rate limiting):
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. The first time only, add the starting data and create your admin account:
+
+   ```bash
+   docker compose exec web python installation/seed_data.py
+   ```
+
+   Use a real-looking email address: logins with reserved domains such as `example.com`
+   are rejected.
+
+5. Open <http://localhost:8000> and log in.
+
+## Settings
+
+Docker Compose reads these from `.env`. After changing one, run `docker compose up -d`.
+
+| Setting | Required | Purpose |
+|---|---|---|
+| `SECRET_KEY` | Yes | Signs sessions and encrypts stored emails and mail/FTP passwords. **Changing it later makes that data unreadable**, so keep a copy somewhere safe. |
+| `POSTGRES_PASSWORD` | Yes | Database password, letters and digits only. Only read when the database is first created. |
+| `FLASK_CONFIG` | No | `development` for local use over HTTP, `production` behind HTTPS. Defaults to `production` if unset. |
+| `TZ` | No | Time zone for displayed times and the nightly jobs. Defaults to `America/Los_Angeles`. |
+| `WEB_PORT` | No | Port on your computer. Defaults to `8000`. |
+| `DEFAULT_ORGANIZATION_NAME` | No | District name used by the seed script. |
+| `MAIL_*` | No | Outgoing email; see `.env.example`. Mail settings saved in the app take priority. |
+
+## Everyday commands
 
 ```bash
-uv sync
+docker compose up -d --build                  # apply code changes or an update
+docker compose logs -f web                    # follow the app's log
+docker compose exec db psql -U maintaink12    # open a database prompt
+docker compose down                           # stop everything, keeping the data
 ```
 
-Create a `.env` (not committed) with at least:
+Pending database migrations are applied each time the app starts. The database and
+uploaded files are stored in Docker volumes, so they survive restarts and rebuilds.
+**`docker compose down -v` deletes them permanently.**
 
-```
-FLASK_CONFIG=development
-SECRET_KEY=some-local-dev-secret
-DATABASE_URL=sqlite:////absolute/path/to/instance/dev.db
-```
+### Back up
 
-(MySQL via `mysql+pymysql://...` is what production uses — see `config.py`.)
-
-Seed roles, a default site, and an admin user:
+Save the database and the uploaded files, and keep your `SECRET_KEY` with them. These
+commands write outside the project folder so that backups are never committed to Git or
+copied into the Docker image:
 
 ```bash
-uv run python installation/seed_data.py
+mkdir -p ../maintaink12-backup
+docker compose exec -T db pg_dump -U maintaink12 maintaink12 > ../maintaink12-backup/database.sql
+docker compose cp web:/app/application/static/uploads ../maintaink12-backup/
 ```
 
-Then run the dev server:
+### Restore
+
+This replaces everything currently in the database. `.env` must have the same `SECRET_KEY`
+as when the backup was made.
 
 ```bash
-uv run flask --app main.py run
+docker compose stop web
+docker compose exec db dropdb -U maintaink12 maintaink12
+docker compose exec db createdb -U maintaink12 maintaink12
+docker compose exec -T db psql -U maintaink12 maintaink12 < ../maintaink12-backup/database.sql
+docker compose start web
 ```
+
+Then put the uploaded files back and make them writable by the app:
+
+```bash
+docker compose cp ../maintaink12-backup/uploads/. web:/app/application/static/uploads
+docker compose exec -u root web chown -R app:app application/static/uploads
+```
+
+## Production
+
+- Set `FLASK_CONFIG=production`.
+- Put an HTTPS reverse proxy in front of port 8000. Login cookies are only sent over HTTPS
+  in production, and the port only accepts connections from the same machine. The proxy
+  must set `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
+- Keep a single Gunicorn worker, as the `Dockerfile` does. Each extra worker would run the
+  nightly jobs again. Add threads to handle more traffic.
+
+## Running without Docker
+
+You need Python 3.13 or newer and [uv](https://github.com/astral-sh/uv).
+
+1. Install the dependencies:
+
+   ```bash
+   uv sync
+   ```
+
+2. Create a PostgreSQL database and a matching `.env` file. The script asks for your
+   PostgreSQL admin login and does both:
+
+   ```bash
+   uv run python installation/create_env.py
+   ```
+
+   Or write `.env` yourself, for example to use SQLite:
+
+   ```
+   FLASK_CONFIG=development
+   SECRET_KEY=some-local-dev-secret
+   DATABASE_URL=sqlite:////absolute/path/to/dev.db
+   ```
+
+   For an existing PostgreSQL database, use
+   `postgresql+psycopg://user:password@host/dbname`. MySQL works too:
+   `mysql+pymysql://user:password@host/dbname`.
+
+3. Create the tables, then add the starting data and your admin account:
+
+   ```bash
+   uv run python installation/init_db.py
+   uv run python installation/seed_data.py
+   ```
+
+4. Start the development server at <http://localhost:5000>:
+
+   ```bash
+   uv run flask --app main.py run
+   ```
+
+After pulling an update, run `uv sync` and `uv run python installation/init_db.py` again to
+apply new migrations.
+
+The `.env` files for the two setups are not interchangeable: Docker needs
+`POSTGRES_PASSWORD`, while running without Docker needs `DATABASE_URL`.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Set SECRET_KEY in .env` or `Set POSTGRES_PASSWORD in .env` | Fill in that value in `.env`. If `create_env.py` wrote the file, start again from `.env.example`. |
+| `ModuleNotFoundError` when running a script | Start it with `uv run python`, not `python3`, so it uses the project's packages. |
+| Port 8000 is already in use | Set `WEB_PORT` in `.env` to a free port, such as `8080`. |
+| `password authentication failed` | `POSTGRES_PASSWORD` was changed after the database was created. Put the original value back. |
+| Login shows `The CSRF session token is missing` | With `FLASK_CONFIG=production` the site must be opened over HTTPS. For local use, set it to `development`. |
+| Seed script fails with a `duplicate key` error | That admin account already exists. The script only needs to run once. |
 
 ## Tests
 
 ```bash
 uv run pytest
 ```
+
+Tests use an in-memory SQLite database. To run them on PostgreSQL, point
+`TEST_DATABASE_URL` at an empty throwaway database.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `main.py`, `config.py` | App setup and configuration |
+| `application/` | Models, routes, forms, templates and feature modules |
+| `migrations/` | Database migrations |
+| `installation/` | Database setup and seed scripts |
+| `docker/`, `Dockerfile`, `docker-compose.yml` | Docker setup |
+| `tests/` | Test suite |
+| `docs/` | Plans and phase reports |
+
+## Documentation
+
+- [Project plan](docs/PROJECT_PLAN.md): vision, data model and KPI list
+- [Build phases](docs/MAINTAINK12_PLAN_AND_PROMPTS.md): the phased build-out
+- [Migration guide](docs/MIGRATION_GUIDE.md): moving from an AssistItK12 installation
+- [Architecture and conventions](application/CLAUDE.md)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+[GNU General Public License v3](LICENSE)

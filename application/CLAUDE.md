@@ -18,7 +18,7 @@ Dependencies are managed with uv. To add or sync packages:
 uv sync
 uv add <package>
 Database
-MySQL via PyMySQL in production; SQLite (DATABASE_URL=sqlite:///...) works fine for local dev — set FLASK_CONFIG=development in .env either way. Connection string is in .env as DATABASE_URL.
+PostgreSQL via psycopg in Docker (docker-compose.yml; installation/init_db.py creates or migrates the schema on every start); MySQL via PyMySQL still works. Rows inserted with explicit ids need application/db_utils.sync_postgres_sequences() afterwards. SQLite (DATABASE_URL=sqlite:///...) works fine for local dev — set FLASK_CONFIG=development in .env either way. Connection string is in .env as DATABASE_URL.
 
 # Apply all pending migrations
 flask --app main.py db upgrade
@@ -35,7 +35,7 @@ Adding a column to an EXISTING table (not just creating new tables) needs a stri
 flask-migrate's `render_as_batch` default means autogenerate ALWAYS wraps an ALTER in `op.batch_alter_table(...)`, on every backend, not just SQLite. That's normally harmless — MySQL executes the enclosed operations as plain ALTERs when it can. But adding a NEW FOREIGN KEY CONSTRAINT to an EXISTING SQLite table forces batch mode into its "recreate the whole table" strategy, which requires every one of the table's pre-existing constraints to be reflectable with a name — and none of this project's FKs have explicit names (plain `db.ForeignKey(...)` on a Column, no `name=`). That combination fails with `ValueError: Constraint must have a name` on SQLite; MySQL has no such limitation (a plain `ADD COLUMN ... ADD CONSTRAINT` needs no recreate there). The Phase 6 migration (`a370d33e0db2`) works around this by checking `op.get_bind().dialect.name` and only adding the DB-level FK constraint on non-SQLite backends — SQLite gets the column and the ORM-level relationship, just not a database-enforced constraint on that one column. Keep this pattern in mind for any future migration that adds a FK-referencing column to a table that already has other unnamed FKs on it.
 
 Seeding Data
-# 1. Create MySQL DB and write .env (interactive)
+# 1. Create PostgreSQL DB and write .env (interactive; not needed with Docker)
 python installation/create_env.py
 
 # 2. Seed roles, default site, admin user (interactive)

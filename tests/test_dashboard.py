@@ -544,6 +544,8 @@ class TestQueryPlans:
         with app.app_context():
             from main import db
             from sqlalchemy import text
+            if db.engine.dialect.name != 'sqlite':
+                pytest.skip('EXPLAIN QUERY PLAN is SQLite-only')
             plan = db.session.execute(text(
                 "EXPLAIN QUERY PLAN SELECT count(id) FROM work_order WHERE facility_id = :f AND status IN ('Open','In Progress')"
             ), {'f': kpi_facility}).fetchall()
