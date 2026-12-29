@@ -3,51 +3,52 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3">Edit PM Plan</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Edit PM plan</h1>
                 </div>
             </div>
-            <div class="card-body px-4 pb-4">
+            <div class="ui-card ui-card-body">
                 <form method="POST" action="{{ url_for('routes.edit_maintenance_plan', plan_id=plan.id) }}">
                     {{ form.hidden_tag() }}
-                    <div class="col-12 d-flex justify-content-end align-items-center sticky-top bg-white py-2 mb-4 border-bottom">
+
+                    {% include 'includes/maintenance_plan_fields.html' %}
+
+                    <div class="ui-form-bar">
                         <div class="d-flex gap-2 mt-3 align-items-center">
                             <div class="form-check me-3">
                                 {{ form.is_active(class="form-check-input") }}
                                 {{ form.is_active.label(class="form-check-label") }}
                             </div>
-                            {{ form.submit(class="btn bg-gradient-main") }}
-                            <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.maintenance_plans') }}">Back</a>
+                            {{ form.submit(class="btn btn-primary") }}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('routes.maintenance_plans') }}">Back</a>
                         </div>
                     </div>
-                    {% include 'includes/maintenance_plan_fields.html' %}
                 </form>
 
-                <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Checklist Items</p>
-                <hr class="mt-0 mb-3">
-                <p class="text-sm text-secondary">Steps a technician checks off while completing a work order this plan generates (e.g. "Replace air filter," "Check belt tension").</p>
+                <h2 class="ui-form-section">Checklist items</h2>
+                <p class="ui-muted">Steps a technician checks off while completing a work order this plan generates (e.g. "Replace air filter," "Check belt tension").</p>
                 {% set active_items = plan.checklist_items|selectattr('is_active')|list %}
                 {% if active_items %}
-                <table class="table table-sm align-items-left mb-3">
+                <table class="ui-table ui-cards-auto mb-3">
                     <thead><tr>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Task</th>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Order</th>
+                        <th>Task</th>
+                        <th>Order</th>
                         <th></th>
                     </tr></thead>
                     <tbody>
                     {% for item in active_items %}
                     <tr>
                         <td>{{ item.task }}</td>
-                        <td class="text-xs">{{ item.sort_order }}</td>
+                        <td>{{ item.sort_order }}</td>
                         <td class="text-end">
                             <form id="delete-checklist-item-{{ item.id }}" action="{{ url_for('routes.delete_maintenance_checklist_item', item_id=item.id) }}" method="POST">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#deleteConfirmModal"
                                         data-confirm-message="Remove checklist item &quot;{{ item.task }}&quot;?"
                                         data-form-id="delete-checklist-item-{{ item.id }}">
-                                    <i class="material-symbols-rounded position-relative text-lg">delete</i>
+                                    <i class="material-symbols-rounded" aria-hidden="true">delete</i>
                                 </button>
                             </form>
                         </td>
@@ -56,7 +57,7 @@
                     </tbody>
                 </table>
                 {% else %}
-                <p class="text-secondary text-sm">No checklist items yet.</p>
+                <p class="ui-muted">No checklist items yet.</p>
                 {% endif %}
                 <form method="POST" action="{{ url_for('routes.add_maintenance_checklist_item', plan_id=plan.id) }}" class="row g-2 align-items-end">
                     {{ item_form.hidden_tag() }}
@@ -70,27 +71,26 @@
                         {{ item_form.sort_order(class="form-control") }}
                     </div>
                     <div class="col-auto">
-                        {{ item_form.submit(class="btn bg-gradient-main") }}
+                        {{ item_form.submit(class="btn btn-primary") }}
                     </div>
                 </form>
 
-                <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Schedules</p>
-                <hr class="mt-0 mb-3">
+                <h2 class="ui-form-section">Schedules</h2>
                 {% if plan.schedules %}
-                <table class="table table-sm align-items-left mb-0">
+                <table class="ui-table ui-cards-auto">
                     <thead><tr>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Asset</th>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Next Due</th>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Last Generated</th>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Last Work Order</th>
+                        <th>Asset</th>
+                        <th>Next due</th>
+                        <th>Last generated</th>
+                        <th>Last work order</th>
                     </tr></thead>
                     <tbody>
                     {% for s in plan.schedules|sort(attribute='next_due_date') %}
                     <tr>
-                        <td class="text-xs">{{ s.asset.asset_tag }}</td>
-                        <td class="text-xs">{{ s.next_due_date.strftime('%m-%d-%Y') }}</td>
-                        <td class="text-xs">{{ s.last_generated_at | localtime if s.last_generated_at else 'Never' }}</td>
-                        <td class="text-xs">
+                        <td>{{ s.asset.asset_tag }}</td>
+                        <td>{{ s.next_due_date.strftime('%m-%d-%Y') }}{% if plan.meter_interval %}<span class="ui-sub">{% if s.next_meter_value is not none %}or at {{ number(s.next_meter_value) }} {{ plan.meter_kind|lower }}{% else %}no {{ plan.meter_kind|lower }} reading yet{% endif %}</span>{% endif %}</td>
+                        <td>{{ s.last_generated_at | localtime if s.last_generated_at else 'Never' }}</td>
+                        <td>
                             {% if s.last_work_order %}
                             <a href="{{ url_for('routes.edit_work_order', work_order_id=s.last_work_order.id) }}">{{ s.last_work_order.wo_number }}</a>
                             {% else %}&mdash;{% endif %}
@@ -100,7 +100,7 @@
                     </tbody>
                 </table>
                 {% else %}
-                <p class="text-secondary text-sm">No schedules yet — one is created for each matching asset the next time PM generation runs.</p>
+                <p class="ui-muted">No schedules yet — one is created for each matching asset the next time PM generation runs.</p>
                 {% endif %}
             </div>
         </div>

@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% macro field(f, cls='col-sm-6') %}<div class="{{ cls }}">{{ f.label(class='form-label') }}{{ f(class='form-select' if f.type == 'SelectField' else 'form-control', rows=3, disabled=not manages) if f.type != 'DecimalField' else f(class='form-control', inputmode='decimal', disabled=not manages) }}</div>{% endmacro %}
+{% block content %}
+<a class="ui-back" href="{{ url_for('routes.parts') }}">{{ icon('arrow_back') }}Parts</a>
+<div class="ui-page-head"><div><h1>{{ part.name if part else 'New part' }}</h1>{% if part %}<p>{{ part.part_number }}{% if not part.is_active %} · Inactive{% endif %}</p>{% endif %}</div></div>
+<div class="{{ 'ui-cols mt-0' if part else 'ui-narrow' }}">
+  <div class="ui-stack">
+  {% if part %}
+  <section class="ui-card" aria-labelledby="stock-h">
+    <div class="ui-card-head"><h2 id="stock-h">In stock</h2><strong>{{ in_units(held|sum(attribute='quantity'), part) }}</strong></div>
+    <ul class="ui-list">{% for s in held %}<li class="ui-row"><span>{{ s.location.name }}{% if s.location.site %}<span class="ui-sub">{{ s.location.site.site_name }}</span>{% endif %}</span>{% if s.is_low %}<span class="ui-pill ui-pill-wait">Low, minimum {{ number(s.min_level) }}</span>{% elif s.min_level %}<span class="ui-muted">Minimum {{ number(s.min_level) }}</span>{% endif %}<strong>{{ number(s.quantity) }}</strong></li>{% else %}<li class="ui-row ui-muted">None recorded yet.</li>{% endfor %}</ul>
+    {% if stock_form %}
+    <div class="ui-card-body ui-divided">
+      {% if stock_form.location_id.choices %}
+      <form class="wo-add mt-0" method="post" action="{{ url_for('routes.change_stock', part_id=part.id) }}" data-stock-form>
+        {{ stock_form.hidden_tag() }}
+        {% for f in (stock_form.action, stock_form.location_id, stock_form.to_location_id, stock_form.quantity, stock_form.min_level, stock_form.note) %}<div{% if f.short_name == 'to_location_id' %} data-only-move{% endif %}>{{ f.label }}{{ f(class='form-select' if f.type == 'SelectField' else 'form-control', **({'inputmode': 'decimal'} if f.type == 'DecimalField' else {})) }}</div>{% endfor %}
+        {{ stock_form.submit(class='btn btn-primary') }}
+      </form>
+      {% else %}<p class="ui-muted">First add a place where parts are kept.</p><a class="btn btn-primary mt-2" href="{{ url_for('routes.stock_locations') }}">Add a location</a>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  <section class="ui-card" aria-labelledby="hist-h">
+    <div class="ui-card-head"><h2 id="hist-h">Stock history</h2>{% if history|length == history_rows %}<p>The latest {{ history_rows }} changes.</p>{% endif %}</div>
+    {% if history %}<table class="ui-table ui-cards-auto"><thead><tr><th>What</th><th>Change</th><th>Left</th><th>Where</th><th>Who and when</th></tr></thead><tbody>
+      {% for m in history %}<tr><td>{{ m.reason }}{% if m.work_order %} on <a href="{{ url_for('routes.edit_work_order', work_order_id=m.work_order.id) }}">{{ m.work_order.wo_number }}</a>{% endif %}{% if m.note %}<span class="ui-sub">{{ m.note }}</span>{% endif %}</td>
+        <td>{{ '+' if m.change > 0 }}{{ number(m.change) }}</td><td>{{ number(m.balance) }}</td><td>{{ m.location.name }}</td><td>{{ m.user.get_full_name() if m.user else 'System' }}<span class="ui-sub">{{ m.created_at | localtime('%b %-d, %Y') }}</span></td></tr>{% endfor %}
+    </tbody></table>{% else %}<p class="ui-card-body ui-muted">Every change of stock is listed here.</p>{% endif %}
+  </section>
+  {% endif %}
+  </div>
+  <section class="ui-card" aria-labelledby="part-h">
+    <div class="ui-card-head"><h2 id="part-h">Details</h2></div>
+    <form class="ui-card-body" method="post">
+      {{ form.hidden_tag() }}
+      <div class="row g-3">
+        {{ field(form.name, 'col-12') }}{{ field(form.part_number) }}{{ field(form.unit) }}{{ field(form.unit_cost) }}{{ field(form.vendor_id) }}{{ field(form.description, 'col-12') }}
+        {% if part and manages %}<div class="col-12"><div class="form-check">{{ form.is_active(class='form-check-input') }}{{ form.is_active.label(class='form-check-label') }}</div></div>{% elif manages %}<input type="hidden" name="is_active" value="y">{% endif %}
+      </div>
+      {% if manages %}<div class="ui-form-bar">{{ form.submit(class='btn btn-primary') }}<a class="btn btn-outline-secondary" href="{{ url_for('routes.parts') }}">Cancel</a></div>{% endif %}
+    </form>
+  </section>
+</div>
+{% endblock %}

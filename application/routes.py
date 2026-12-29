@@ -4,8 +4,9 @@ from flask_login import login_user, login_required, logout_user, current_user
 from flask_paginate import Pagination, get_page_args
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
-from .models import User, Role, Site, Notification, Organization, BulkUploadLog, Facility, Floor, Room, FacilityAttachment, RoomAttachment, AssetType, Asset, AssetConditionHistory, AssetAttachment, condition_label_for_score, CONDITION_SCALE, Priority, Category, Subcategory, WorkOrder, WorkOrderComment, WorkOrderAttachment, WorkOrderStatusHistory, MaintenancePlan, MaintenanceSchedule, MaintenanceChecklistItem, WorkOrderChecklistResult, InspectionTemplate, InspectionItem, InspectionQuestionPreset, Inspection, InspectionResult, INSPECTION_RESULTS, InspectionCycle, InspectionAttachment, Vendor, WorkOrderMaterial, WorkOrderLabor, CostRecord, Project, ProjectTask, ProjectTaskDependency, ProjectCost, ProjectDocument, PROJECT_STATUSES, PROJECT_TASK_STATUSES, SLARule, NotificationPreference, NotificationLog, NOTIFICATION_EVENTS, NOTIFICATION_EVENT_LABELS, CsvImportLog, AuditLog
-from .forms import LoginForm, UserForm, RoleForm, SiteForm, NotificationForm, OrganizationForm, EmailConfigForm, FacilityForm, FloorForm, RoomForm, AssetTypeForm, AssetForm, AssetConditionForm, PriorityForm, CategoryForm, SubcategoryForm, WorkOrderRequestForm, WorkOrderForm, WorkOrderStatusForm, WorkOrderCommentForm, MaintenancePlanForm, MaintenanceChecklistItemForm, InspectionTemplateForm, InspectionItemForm, InspectionQuestionPresetForm, InspectionForm, InspectionResultsForm, InspectionResultItemForm, InspectionCycleForm, StartWalkthroughForm, VendorForm, WorkOrderLaborForm, WorkOrderMaterialForm, CostRecordForm, ProjectForm, ProjectTaskForm, ProjectTaskDependencyForm, ProjectCostForm, ProjectVendorForm, AssetRiskFieldsForm, SLARuleForm, NotificationPreferenceForm, CsvImportUploadForm
+from werkzeug.exceptions import HTTPException
+from .models import User, Role, Site, Notification, Organization, BulkUploadLog, Facility, Floor, Room, FacilityAttachment, RoomAttachment, AssetType, Asset, AssetConditionHistory, AssetAttachment, condition_label_for_score, CONDITION_SCALE, Priority, Category, Subcategory, WorkOrder, WorkOrderComment, WorkOrderAttachment, WorkOrderStatusHistory, MaintenancePlan, MaintenanceSchedule, MaintenanceChecklistItem, WorkOrderChecklistResult, InspectionTemplate, InspectionItem, InspectionQuestionPreset, Inspection, InspectionResult, INSPECTION_RESULTS, InspectionCycle, InspectionAttachment, Vendor, WorkOrderMaterial, WorkOrderLabor, CostRecord, Project, ProjectTask, ProjectTaskDependency, ProjectCost, ProjectDocument, PROJECT_STATUSES, PROJECT_TASK_STATUSES, SLARule, NotificationPreference, NotificationLog, NOTIFICATION_EVENTS, NOTIFICATION_EVENT_LABELS, CsvImportLog, AuditLog, METER_KINDS
+from .forms import LoginForm, UserForm, RoleForm, SiteForm, NotificationForm, OrganizationForm, EmailConfigForm, FacilityForm, FloorForm, RoomForm, AssetTypeForm, AssetForm, AssetConditionForm, PriorityForm, CategoryForm, SubcategoryForm, WorkOrderRequestForm, WorkOrderForm, WorkOrderStatusForm, WorkOrderCommentForm, MaintenancePlanForm, MaintenanceChecklistItemForm, InspectionTemplateForm, InspectionItemForm, InspectionQuestionPresetForm, InspectionForm, InspectionResultsForm, InspectionResultItemForm, InspectionCycleForm, StartWalkthroughForm, VendorForm, WorkOrderLaborForm, WorkOrderMaterialForm, CostRecordForm, ProjectForm, ProjectTaskForm, ProjectTaskDependencyForm, ProjectCostForm, ProjectVendorForm, AssetRiskFieldsForm, SLARuleForm, NotificationPreferenceForm, CsvImportUploadForm, UsePartForm
 from .utils import validate_password, validate_file_upload, encrypt_mail_password, decrypt_mail_password, hash_email, get_app_version
 from .email_utils import send_temp_password_email, send_password_updated_email, send_work_order_notification
 from . import workflow
@@ -22,6 +23,7 @@ from . import sla as sla_module
 from . import notifications as notifications_module
 from . import search as search_module
 from . import documents as documents_module
+from . import stock as stock_module
 from . import csv_import as csv_import_module
 from main import db, login_manager, mail, limiter, scheduler
 from flask_mail import Message
@@ -98,7 +100,7 @@ def enforce_password_change():
 @login_required
 def set_password():
     org = db.session.get(Organization, 1)
-    organization_name = org.organization_name if org else 'AssistITk12'
+    organization_name = org.organization_name if org else 'Maintaink12'
 
     if request.method == 'POST':
         new_password     = request.form.get('new_password', '').strip()
@@ -170,6 +172,23 @@ def is_tech_role():
     if not current_user.is_authenticated or current_user.role_id not in [2, 3]:  # Assuming 2 = Specialist, 3 = Technician
         abort(403)
 
+PERSONAL_TABLES = ('notification_preference', 'notification_log', 'audit_log')
+
+
+def records_using(row, ignore=()):
+    """True if any other row points at this one. Many foreign keys delete or
+    clear the rows that point at them, so ask before deleting a site, role or
+    user. Reads the foreign keys from the models, so new tables count too."""
+    for table in db.metadata.sorted_tables:
+        if table.name in ignore:
+            continue
+        for column in table.columns:
+            if any(fk.column.table is row.__table__ for fk in column.foreign_keys):
+                if db.session.execute(db.select(column).where(column == row.id).limit(1)).first():
+                    return True
+    return False
+
+
 def can_access_site(site_id):
     """
     Site-scoping check for Facility/Room routes.
@@ -181,6 +200,21 @@ def can_access_site(site_id):
     if current_user.role_id in (1, 2):
         return True
     return current_user.site_id == site_id
+
+def _page_after_login():
+    """The page the person was sent to the login from (a scanned label, a link
+    in an email), if it is a page of this app; the dashboard otherwise. Never
+    an address elsewhere, and never an action that only accepts a form."""
+    target = request.args.get('next', '')
+    if re.match(r'/(?![/\\])[^\\\x00-\x20]*$', target):
+        try:
+            endpoint, _ = current_app.url_map.bind('').match(target.split('?')[0].split('#')[0], method='GET')
+        except HTTPException:
+            endpoint = None
+        if endpoint and endpoint not in ('routes.login', 'routes.logout', 'static'):
+            return target
+    return url_for('routes.index')
+
 
 # ****************** Forbidden Error Page *******************************
 @routes_blueprint.app_errorhandler(403)
@@ -198,6 +232,11 @@ def forbidden_error(error):
     return render_template('error.html'), 403
 
 
+@routes_blueprint.app_errorhandler(404)
+def page_not_found(e):
+    return render_template('error.html', missing=True), 404
+
+
 # ****************** Login Page *******************************
 @routes_blueprint.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute", key_func=get_remote_address)
@@ -213,7 +252,7 @@ def login():
     """
     # Fetch organization name for display on login page
     organization = db.session.get(Organization, 1)
-    organization_name = organization.organization_name if organization else "AssistITk12"
+    organization_name = organization.organization_name if organization else "Maintaink12"
 
     _MAX_ATTEMPTS = 5
     _LOCKOUT_MINUTES = 15
@@ -244,7 +283,7 @@ def login():
             login_user(user)
             if user.must_change_password:
                 return redirect(url_for('routes.set_password'))
-            return redirect(url_for('routes.index'))
+            return redirect(_page_after_login())
 
         # Every other outcome (no such user, wrong password, inactive, locked)
         # gets the same generic message so the response can't be used to
@@ -414,12 +453,12 @@ def test_email():
 
     try:
         msg = Message(
-            subject='Test Email – AssistITK12',
+            subject='Test Email – Maintaink12',
             recipients=[recipient],
             body=(
-                'This is a test email sent from AssistITK12.\n\n'
+                'This is a test email sent from Maintaink12.\n\n'
                 'Your email configuration is working correctly.\n\n'
-                '— AssistITK12 System'
+                '— Maintaink12 System'
             )
         )
         mail.send(msg)
@@ -433,6 +472,8 @@ def test_email():
 # *****************************************************************
 #-------------------- Site Template Pages ---------------------
 # *****************************************************************
+
+SITE_GAUGES = 8  # the dashboard shows this many sites, lowest score first
 
 # *********************************************************************
 # ****************** Dashboard Page (M&O Dashboard) ***********************
@@ -460,8 +501,17 @@ def index():
     options = {}
     project_metrics = None
     if view == 'manager':
+        data['next_up'] = analytics.next_work_orders(filters, data['today'])
         options['sites'] = Site.query.order_by(Site.site_name).all() if site_ids is None else []
         options['cycles'] = InspectionCycle.query.order_by(InspectionCycle.id.desc()).all()
+        facility_query = Facility.query.filter_by(is_active=True)
+        if filters['site_ids']:
+            facility_query = facility_query.filter(Facility.site_id.in_(filters['site_ids']))
+        options['facilities'] = facility_query.order_by(Facility.name).all()
+        technician_query = User.query.filter(User.role_id.in_((2, 3)), User.status == 'Active')
+        if filters['site_ids']:
+            technician_query = technician_query.filter(User.site_id.in_(filters['site_ids']))
+        options['technicians'] = technician_query.order_by(User.first_name, User.last_name).all()
         project_query = Project.query
         if filters['site_ids'] is not None:
             project_query = project_query.filter(Project.site_id.in_(filters['site_ids']))
@@ -487,19 +537,12 @@ def index():
         project_metrics['health_component_count'] = health['component_count']
         project_metrics['work_order_health_pct'] = health['work_order_pct']
 
-        data['charts']['audit_completion_gauge'] = {
-            'labels': [],
-            'datasets': [{'label': 'Facilities Audit Completion', 'data': [audit_pct]}],
-        }
-        data['charts']['project_progress_gauge'] = {
-            'labels': [],
-            'datasets': [{'label': 'Active Project Task Completion',
-                          'data': [project_metrics['task_completion_pct']]}],
-        }
-        data['charts']['district_health_gauge'] = {
-            'labels': [],
-            'datasets': [{'label': 'District Overall Health', 'data': [health['score']]}],
-        }
+        names = dict(db.session.query(Site.id, Site.site_name).filter(Site.id.in_(list(data['site_health']))).all())
+        scored = sorted((site['score'], names[sid], sid) for sid, site in data['site_health'].items()
+                        if site['score'] is not None)
+        data['avg_site_health'] = round(sum(s[0] for s in scored) / len(scored)) if scored else None
+        data['site_gauges'] = scored[:SITE_GAUGES]
+        data['site_gauge_total'] = len(scored)
 
     return render_template('dashboard.html', data=data, project_metrics=project_metrics,
         view=view, allowed_views=allowed,
@@ -514,7 +557,7 @@ def index():
 @login_required
 def profile():
         # Mapping paths to page names
-    page_names = {'/profile': 'My Profile'}
+    page_names = {'/profile': 'My profile'}
     # Get the current path
     current_path = request.path
     # Get the corresponding page name or default to "Unknown Page"
@@ -565,7 +608,7 @@ def profile():
 @routes_blueprint.route('/users', methods=['GET'])
 @login_required
 def users():
-    page_names = {'/users': 'Manage Users'}
+    page_names = {'/users': 'Users'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     
@@ -620,7 +663,7 @@ def users():
 def add_user():
     is_admin()  # Ensure only admins can access this route
     # Mapping paths to page names
-    page_names = {'/add_user': 'Add User'}
+    page_names = {'/add_user': 'Add user'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
 
@@ -675,7 +718,7 @@ def send_temp_password(user_id):
     temp_password = secrets.token_urlsafe(12)
 
     try:
-        send_temp_password_email(user, temp_password)
+        emailed = send_temp_password_email(user, temp_password)
     except Exception:
         return jsonify({'success': False, 'message': 'Failed to send email. Check your SMTP configuration.'}), 500
 
@@ -683,7 +726,14 @@ def send_temp_password(user_id):
     user.must_change_password = True
     db.session.commit()
 
-    return jsonify({'success': True, 'message': f'Temporary password sent to {user.email}'})
+    if emailed:
+        return jsonify({'success': True, 'message': f'Temporary password sent to {user.email}'})
+    # No mail server: the administrator has to pass it on, so show it once
+    response = jsonify({'success': True, 'temp_password': temp_password,
+                        'message': 'No mail server is set up, so nothing was emailed. Give this temporary password '
+                                   'to the person. It is shown only once:'})
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 
@@ -792,6 +842,14 @@ def delete_user(user_id):
         flash('Cannot delete the last remaining Admin account.', 'danger')
         return redirect(url_for('routes.users'))
 
+    if records_using(user, ignore=PERSONAL_TABLES):
+        flash(f'{user.get_full_name()} cannot be deleted, because their name is on work orders or other records. '
+              'Edit the user and set the status to Inactive instead.', 'danger')
+        return redirect(url_for('routes.users'))
+
+    NotificationPreference.query.filter_by(user_id=user.id).delete()
+    NotificationLog.query.filter_by(user_id=user.id).delete()
+    db.session.expire(user)
     db.session.delete(user)
     db.session.commit()
     flash('User deleted successfully!', 'warning')
@@ -998,11 +1056,18 @@ def bulk_upload_users():
                 # Admin accounts (role_id=1) are excluded to prevent accidental lockout.
                 db.session.flush()
                 csv_email_hashes = {hash_email(e, _bulk_key) for e in csv_emails}
-                deactivated = User.query.filter(
+                absent = User.query.filter(
                     User.status == 'Active',
                     User.role_id != 1,
                     ~User.email_hash.in_(csv_email_hashes)
-                ).update({'status': 'Inactive'}, synchronize_session=False)
+                )
+                absent_count = absent.count()
+                if absent_count and not request.form.get('confirm_deactivate'):
+                    raise ValueError(
+                        f'{absent_count} active user(s) are not in the file and would be set to Inactive. '
+                        'Nothing was changed. If that is what you want, tick "Set people who are not in the '
+                        'file to Inactive" and upload again.')
+                deactivated = absent.update({'status': 'Inactive'}, synchronize_session=False)
 
                 db.session.commit()
                 db.session.add(BulkUploadLog(
@@ -1430,7 +1495,7 @@ def bulk_upload_sites():
 @login_required
 def roles():
         # Mapping paths to page names
-    page_names = {'/roles': 'Manage User Roles'}
+    page_names = {'/roles': 'User roles'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Ensure only admins can access this route
@@ -1451,7 +1516,7 @@ def roles():
 @login_required
 def add_role():
             # Mapping paths to page names
-    page_names = {'/add_role': 'New Role'}
+    page_names = {'/add_role': 'New role'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Ensure only admins can access this route
@@ -1518,6 +1583,9 @@ def delete_role(role_id):
         return redirect(url_for('routes.roles'))
     
     role = Role.query.get_or_404(role_id)
+    if records_using(role):
+        flash(f'{role.role_name} cannot be deleted while people have this role. Give them another role first.', 'danger')
+        return redirect(url_for('routes.roles'))
     db.session.delete(role)
     db.session.commit()
     flash('Role deleted successfully!', 'warning')
@@ -1530,7 +1598,7 @@ def delete_role(role_id):
 @login_required
 def sites():
         # Mapping paths to page names
-    page_names = {'/sites': 'Manage Sites'}
+    page_names = {'/sites': 'Sites'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Ensure only admins can access this route
@@ -1551,7 +1619,7 @@ def sites():
 @login_required
 def add_site():
             # Mapping paths to page names
-    page_names = {'/add_site': 'New Site'}
+    page_names = {'/add_site': 'New site'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Ensure only admins can access this route
@@ -1643,6 +1711,9 @@ def edit_site(site_id):
 def delete_site(site_id):
     is_admin()  # Ensure only admins can access this route
     site = Site.query.get_or_404(site_id)
+    if records_using(site):
+        flash(f'{site.site_name} cannot be deleted, because it has people, buildings, work orders or other records.', 'danger')
+        return redirect(url_for('routes.sites'))
     db.session.delete(site)
     db.session.commit()
     flash('Site deleted successfully!', 'warning')
@@ -1655,26 +1726,37 @@ def delete_site(site_id):
 # and Building Areas table (both from inspections.inspection_progress(),
 # scoped to this site's facility_ids), and the same Facility Health Score
 # table as the main dashboard, scoped the same way.
+@routes_blueprint.route('/site_details')
 @routes_blueprint.route('/site_details/<int:site_id>')
 @login_required
-def site_details(site_id):
-    current_page_name = 'Site Details'
+def site_details(site_id=None):
+    current_page_name = 'Site details'
+    if site_id is None:
+        # From the menu or the site picker: the chosen site, else the user's own.
+        # District staff often belong to an office without buildings, so they
+        # start at the first site that has some.
+        site_id = request.args.get('site_id', type=int)
+        if site_id is None:
+            site_id = current_user.site_id
+            if _visible_site_ids() is None and not Facility.query.filter_by(site_id=site_id, is_active=True).first():
+                first = Site.query.filter(Site.facilities.any(Facility.is_active.is_(True))).order_by(Site.site_name).first()
+                site_id = first.id if first else site_id
+        return redirect(url_for('routes.site_details', site_id=site_id))
     site = Site.query.get_or_404(site_id)
     if not can_access_site(site_id):
         abort(403)
 
-    from werkzeug.datastructures import MultiDict
-
     facility_ids = [f.id for f in Facility.query.filter_by(site_id=site_id, is_active=True).all()]
     active_cycle = InspectionCycle.query.filter_by(is_active=True).order_by(InspectionCycle.id.desc()).first()
+    # An empty facility list means "no filter" there, which would show the whole
+    # district's progress on a site that has no buildings.
     progress = inspections_module.inspection_progress(active_cycle.id if active_cycle else None,
-                                                       facility_ids=facility_ids)
+                                                       facility_ids=facility_ids) if facility_ids else None
 
     today = datetime.now(timezone.utc).date()
-    filters = analytics.parse_filters(MultiDict(), [site_id])
-    wo = analytics.work_order_kpis(filters, today)
-    groups = analytics.detect_recurring_issues(analytics.recurring_rows(filters))
-    health = analytics.facility_health_scores(filters, groups, today=today, facility_ids=facility_ids) if facility_ids else []
+    start, end, _ = analytics.date_range('month', today)
+    wo = analytics.work_order_kpis({'site_ids': [site_id], 'start': start, 'end': end}, today)
+    health = analytics.site_health([site_id], today).get(site_id, {'score': None, 'buildings': []})
 
     # Open / Pending / Closed — a mutually-exclusive 3-way split of every
     # status (unlike wo['total_open'], which still includes the Waiting/
@@ -1687,8 +1769,9 @@ def site_details(site_id):
         'closed': sum(status_counts.get(s, 0) for s in workflow.TERMINAL_STATUSES),
     }
 
-    return render_template('site_details.html', site=site, progress=progress, cycle=active_cycle,
-        wo=wo, wo_status=wo_status, health=health, health_factors=analytics.HEALTH_FACTORS,
+    sites = Site.query.order_by(Site.site_name).all() if _visible_site_ids() is None else []
+    return render_template('site_details.html', site=site, sites=sites, progress=progress, cycle=active_cycle,
+        wo=wo, wo_status=wo_status, health=health, systems=analytics.asset_group_scores(site_id, today), health_factors=analytics.HEALTH_FACTORS,
         current_path=request.path, current_page_name=current_page_name)
 
 
@@ -1698,7 +1781,7 @@ def site_details(site_id):
 @login_required
 def notifications():
         # Mapping paths to page names
-    page_names = {'/notifications': 'Manage Notifications'}
+    page_names = {'/notifications': 'Announcements'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Ensure only admins can access this route
@@ -1718,7 +1801,7 @@ def notifications():
 @routes_blueprint.route('/add_notification', methods=['GET', 'POST'])
 @login_required
 def add_notification():
-    page_names = {'/add_notification': 'New Notification'}
+    page_names = {'/add_notification': 'New notification'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Ensure only admins can access this route
@@ -1880,7 +1963,7 @@ def _save_attachment(uploaded_file, entity_label, entity_id, upload_config_key, 
 @routes_blueprint.route('/facilities', methods=['GET'])
 @login_required
 def facilities():
-    page_names = {'/facilities': 'Manage Facilities'}
+    page_names = {'/facilities': 'Facilities'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
 
@@ -1935,7 +2018,7 @@ def facilities():
 @routes_blueprint.route('/add_facility', methods=['GET', 'POST'])
 @login_required
 def add_facility():
-    page_names = {'/add_facility': 'New Facility'}
+    page_names = {'/add_facility': 'New facility'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()  # Structural reference data — admin only, matching Site management
@@ -1985,14 +2068,14 @@ def add_facility():
 @routes_blueprint.route('/edit_facility/<int:facility_id>', methods=['GET', 'POST'])
 @login_required
 def edit_facility(facility_id):
-    current_page_name = 'Facility Detail'
+    current_page_name = 'Facility detail'
     facility = Facility.query.get_or_404(facility_id)
     if not can_access_site(facility.site_id):
         abort(403)
 
     form = FacilityForm(obj=facility)
     form.site_id.choices = [(s.id, s.site_name) for s in Site.query.order_by(Site.site_name).all()]
-    floor_form = FloorForm()
+    floor_form = _own_ids(FloorForm(), 'floor')
     progress = _facility_progress_for(facility)
 
     if request.method == 'POST':
@@ -2141,7 +2224,7 @@ def delete_facility_attachment(attachment_id):
 @routes_blueprint.route('/rooms', methods=['GET'])
 @login_required
 def rooms():
-    page_names = {'/rooms': 'Manage Rooms'}
+    page_names = {'/rooms': 'Rooms'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
 
@@ -2212,7 +2295,7 @@ def _facility_and_floor_choices(current_facility=None):
 @routes_blueprint.route('/add_room', methods=['GET', 'POST'])
 @login_required
 def add_room():
-    page_names = {'/add_room': 'New Room'}
+    page_names = {'/add_room': 'New room'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()
@@ -2270,7 +2353,7 @@ def add_room():
 @routes_blueprint.route('/edit_room/<int:room_id>', methods=['GET', 'POST'])
 @login_required
 def edit_room(room_id):
-    current_page_name = 'Room Detail'
+    current_page_name = 'Room detail'
     room = Room.query.get_or_404(room_id)
     if not can_access_site(room.site_id):
         abort(403)
@@ -2382,7 +2465,7 @@ def delete_room_attachment(attachment_id):
 @routes_blueprint.route('/asset_types', methods=['GET'])
 @login_required
 def asset_types():
-    page_names = {'/asset_types': 'Manage Asset Types'}
+    page_names = {'/asset_types': 'Asset types'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()
@@ -2400,7 +2483,7 @@ def asset_types():
 @routes_blueprint.route('/add_asset_type', methods=['GET', 'POST'])
 @login_required
 def add_asset_type():
-    page_names = {'/add_asset_type': 'New Asset Type'}
+    page_names = {'/add_asset_type': 'New asset type'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()
@@ -2495,7 +2578,7 @@ def _project_choices(current_project=None):
 @routes_blueprint.route('/assets', methods=['GET'])
 @login_required
 def assets():
-    page_names = {'/assets': 'Manage Assets'}
+    page_names = {'/assets': 'Assets'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
 
@@ -2579,7 +2662,7 @@ def _validate_asset_location(form, exclude_asset_id=None):
 @routes_blueprint.route('/add_asset', methods=['GET', 'POST'])
 @login_required
 def add_asset():
-    page_names = {'/add_asset': 'New Asset'}
+    page_names = {'/add_asset': 'New asset'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     is_admin()
@@ -2637,7 +2720,7 @@ def add_asset():
 @routes_blueprint.route('/edit_asset/<int:asset_id>', methods=['GET', 'POST'])
 @login_required
 def edit_asset(asset_id):
-    current_page_name = 'Asset Detail'
+    current_page_name = 'Asset detail'
     asset = Asset.query.get_or_404(asset_id)
     if not can_access_site(asset.site_id):
         abort(403)
@@ -2645,8 +2728,8 @@ def edit_asset(asset_id):
     form = AssetForm(obj=asset)
     form.facility_id.choices, form.room_id.choices, form.asset_type_id.choices = _asset_form_choices(asset)
     form.project_id.choices = _project_choices(asset.project)
-    condition_form = AssetConditionForm()
-    risk_form = AssetRiskFieldsForm()
+    condition_form = _own_ids(AssetConditionForm(), 'condition')
+    risk_form = _own_ids(AssetRiskFieldsForm(), 'risk')
     if request.method == 'GET':
         form.room_id.data = asset.room_id or 0
         form.project_id.data = asset.project_id or 0
@@ -2754,6 +2837,7 @@ def add_asset_condition(asset_id):
     db.session.add(entry)
     db.session.flush()
 
+    db.session.expire(asset, ['condition_history'])  # it may be loaded without the new row
     # Only refresh the cached "current" condition if this is the newest assessment;
     # back-dated entries are still recorded but don't overwrite a later one.
     latest = asset.condition_history[0] if asset.condition_history else None
@@ -2775,8 +2859,9 @@ def add_asset_condition(asset_id):
 
 # ****************** QR code *******************************
 def asset_qr_url(asset):
-    """The URL an asset's QR code encodes — its detail page."""
-    return url_for('routes.edit_asset', asset_id=asset.id, _external=True)
+    """The URL an asset's QR code encodes: its scan page. Labels printed before
+    that page existed point at edit_asset, which still works."""
+    return url_for('routes.scan', kind='asset', place_id=asset.id, _external=True)
 
 
 @routes_blueprint.route('/asset_qr/<int:asset_id>.png')
@@ -2858,10 +2943,26 @@ def _visible_site_ids():
     return None if current_user.role_id in (1, 2) else [current_user.site_id]
 
 
-def _location_choices(site_ids=None, current=None, with_none=True):
+def _own_ids(form, prefix):
+    """Give a page's second and later forms their own element ids, so labels
+    point at the right field. Field names (what gets posted) do not change."""
+    for field in form:
+        field.id = f'{prefix}-{field.id}'
+        field.label.field_id = field.id
+    return form
+
+
+def _usual_priority(choices):
+    """What new work starts with. Not the first choice: that is the most urgent."""
+    return {name: value for value, name in choices}.get('Medium') or (choices[len(choices) // 2][0] if choices else None)
+
+
+def _location_choices(site_ids=None, current=None, with_none=True, short=False):
     """
     (facility, room, asset) SelectField choices, optionally limited to site_ids.
     `current` is a WorkOrder whose (possibly inactive) links must stay selectable.
+    `short` leaves the site off buildings and the building off rooms, for forms
+    that already narrow each list to the one chosen above it.
     """
     fq = Facility.query.filter_by(is_active=True)
     if site_ids:
@@ -2882,8 +2983,8 @@ def _location_choices(site_ids=None, current=None, with_none=True):
 
     none = [(0, '-- None --')] if with_none else []
     return (
-        none + [(f.id, f"{f.name} ({f.site.site_name})") for f in facilities],
-        [(0, '-- No room --')] + [(r.id, f"{r.facility.name} - {r.room_number}{' ' + r.room_name if r.room_name else ''}") for r in rooms],
+        none + [(f.id, f.name if short else f"{f.name} ({f.site.site_name})") for f in facilities],
+        [(0, '-- No room --')] + [(r.id, f"{'' if short else r.facility.name + ' - '}{r.room_number}{' ' + r.room_name if r.room_name else ''}") for r in rooms],
         [(0, '-- No asset --')] + [(a.id, f"{a.asset_tag} {a.name}") for a in assets],
     )
 
@@ -2944,7 +3045,7 @@ def _validate_work_order_links(facility_id, room_id, asset_id, category_id, subc
 @routes_blueprint.route('/priorities')
 @login_required
 def priorities():
-    current_page_name = 'Manage Priorities'
+    current_page_name = 'Priorities'
     is_admin()
     items = Priority.query.order_by(Priority.sort_order, Priority.name).all()
     return render_template('priorities.html', priorities=items,
@@ -2954,7 +3055,7 @@ def priorities():
 @routes_blueprint.route('/add_priority', methods=['GET', 'POST'])
 @login_required
 def add_priority():
-    current_page_name = 'New Priority'
+    current_page_name = 'New priority'
     is_admin()
     form = PriorityForm()
     if form.validate_on_submit():
@@ -3008,7 +3109,7 @@ def delete_priority(priority_id):
 @routes_blueprint.route('/categories')
 @login_required
 def categories():
-    current_page_name = 'Manage Categories'
+    current_page_name = 'Categories'
     is_admin()
     items = Category.query.order_by(Category.sort_order, Category.name).all()
     return render_template('categories.html', categories=items,
@@ -3018,7 +3119,7 @@ def categories():
 @routes_blueprint.route('/add_category', methods=['GET', 'POST'])
 @login_required
 def add_category():
-    current_page_name = 'New Category'
+    current_page_name = 'New category'
     is_admin()
     form = CategoryForm()
     if form.validate_on_submit():
@@ -3039,7 +3140,7 @@ def edit_category(category_id):
     is_admin()
     category = Category.query.get_or_404(category_id)
     form = CategoryForm(obj=category)
-    sub_form = SubcategoryForm()
+    sub_form = _own_ids(SubcategoryForm(), 'sub')
     if form.validate_on_submit():
         if Category.query.filter(Category.name == form.name.data, Category.id != category.id).first():
             flash('A category with this name already exists.', 'danger')
@@ -3106,22 +3207,96 @@ def delete_subcategory(subcategory_id):
 BOARD_LIMIT = 500
 
 
+WORK_ORDER_SORTS = ('number', 'priority', 'status', 'assigned', 'created', 'due')
+
+
+def _sort_work_orders(query, sort, direction):
+    """Order the list by one of WORK_ORDER_SORTS. Rows without a value for
+    the column come last either way, and id breaks ties so pages never
+    repeat or skip a row."""
+    down = direction == 'desc'
+    if sort == 'assigned':
+        query = query.outerjoin(User, WorkOrder.assigned_to_id == User.id)
+        columns, missing = [User.first_name, User.last_name], WorkOrder.assigned_to_id.is_(None)
+    elif sort == 'due':
+        columns, missing = [WorkOrder.due_date], WorkOrder.due_date.is_(None)
+    elif sort == 'status':
+        order = {s: i for i, s in enumerate(workflow.ALL_STATUSES)}
+        columns, missing = [db.case(order, value=WorkOrder.status, else_=len(order))], None
+    else:
+        columns = [{'number': WorkOrder.id, 'created': WorkOrder.created_at,
+                    'priority': Priority.sort_order}[sort]]
+        missing = None
+    ordering = [] if missing is None else [missing]
+    ordering += [c.desc() if down else c.asc() for c in columns]
+    if sort != 'created':
+        ordering.append(WorkOrder.created_at.desc())
+    return query.order_by(*ordering, WorkOrder.id.desc())
+
+
+def _work_order_view_counts(query, today):
+    """Numbers shown on the list's tabs, for the work this user can see."""
+    def flag(condition):
+        return func.coalesce(func.sum(db.case((condition, 1), else_=0)), 0)
+    row = query.filter(WorkOrder.status.in_(workflow.OPEN_STATUSES)).with_entities(
+        func.count(WorkOrder.id), flag(WorkOrder.assigned_to_id == current_user.id),
+        flag(WorkOrder.assigned_to_id.is_(None)), flag(WorkOrder.due_date < today)).one()
+    return dict(zip(('open', 'mine', 'unassigned', 'overdue'), (int(n) for n in row)))
+
+
+def _work_order_tabs(counts, staff, status_filter, assigned_filter, due_filter, view='table'):
+    """Built-in views: a label plus the status/assignee/due filters it stands for."""
+    views = [('open', 'Open', 'open', '', '')]
+    if staff:
+        views += [('mine', 'Assigned to me', 'open', 'me', ''), ('unassigned', 'Unassigned', 'open', 'unassigned', '')]
+    views += [('overdue', 'Overdue', 'open', '', 'overdue'), ('closed', 'Finished', 'closed', '', ''), ('all', 'All', 'all', '', '')]
+    current = (status_filter, assigned_filter, due_filter)
+    tabs = []
+    for key, label, status, assigned, due in views:
+        args = {k: v for k, v in (('status_filter', status), ('assigned_filter', assigned), ('due_filter', due),
+                                      ('view', 'split' if view == 'split' else '')) if v}
+        tabs.append({'key': key, 'label': label, 'count': counts.get(key), 'active': current == (status, assigned, due),
+                     'url': url_for('routes.work_orders', **args)})
+    return tabs
+
+
+def _work_order_chips(args, options, view, tab_active, search, status_filter, due_filter):
+    """(label, url without that filter) for each filter the tabs don't already show."""
+    names = {'priority_filter': 'Priority', 'category_filter': 'Category', 'site_filter': 'Site',
+             'assigned_filter': 'Assigned to', 'source_filter': 'Source'}
+    active = [('search', f'Search: {search}')] if search else []
+    if view != 'board' and not tab_active:
+        labels = {'open': 'All open', 'pending': 'Waiting', 'closed': 'Finished', 'all': 'Any'}
+        if status_filter != 'open':
+            active.append(('status_filter', f'Status: {labels.get(status_filter, status_filter)}'))
+    if due_filter in ('overdue', 'today') and not (view != 'board' and tab_active):
+        active.append(('due_filter', 'Overdue' if due_filter == 'overdue' else 'Due today'))
+    for key, choices in options.items():
+        label = {str(value): text for value, text in choices}.get(args.get(key) or '')
+        if label and not (key == 'assigned_filter' and view != 'board' and tab_active):
+            active.append((key, f'{names[key]}: {label}'))
+    return [(label, url_for('routes.work_orders', **{**{k: v for k, v in args.items() if k != key and v}, 'view': view}))
+            for key, label in active]
+
+
 @routes_blueprint.route('/work_orders', methods=['GET'])
 @login_required
 def work_orders():
-    page_names = {'/work_orders': 'Work Orders'}
+    page_names = {'/work_orders': 'Work orders'}
     current_path = request.path
     current_page_name = page_names.get(current_path, 'Unknown Page')
     view = request.args.get('view', 'table')
-    if view not in ('table', 'board'):
+    if view not in ('table', 'split', 'board'):
         view = 'table'
 
-    status_filter = request.args.get('status_filter', workflow.OPEN)
+    status_filter = request.args.get('status_filter') or 'open'
     priority_filter = request.args.get('priority_filter', '')
     category_filter = request.args.get('category_filter', '')
     site_filter = request.args.get('site_filter', '')
     assigned_filter = request.args.get('assigned_filter', '')
     source_filter = request.args.get('source_filter', '')
+    due_filter = request.args.get('due_filter', '')
+    today = datetime.now(timezone.utc).date()
     search = request.args.get('search', '').strip()
 
     query = WorkOrder.query.join(Priority, WorkOrder.priority_id == Priority.id)
@@ -3139,6 +3314,8 @@ def work_orders():
         query = query.filter(db.or_(WorkOrder.requester_id == current_user.id,
                                     WorkOrder.assigned_to_id == current_user.id))
         sites = []
+
+    view_counts = _work_order_view_counts(query, today)  # before any filter but the user's scope
 
     # Board view shows every status as its own column, so the single
     # status_filter dropdown doesn't apply there — it stays table-only.
@@ -3167,6 +3344,10 @@ def work_orders():
             query = query.filter(WorkOrder.assigned_to_id == int(assigned_filter))
         except ValueError:
             pass
+    if due_filter == 'overdue':
+        query = query.filter(WorkOrder.due_date < today, WorkOrder.status.in_(workflow.OPEN_STATUSES))
+    elif due_filter == 'today':
+        query = query.filter(WorkOrder.due_date == today, WorkOrder.status.in_(workflow.OPEN_STATUSES))
     if source_filter in workflow.SOURCES:
         query = query.filter(WorkOrder.source == source_filter)
     if search:
@@ -3178,12 +3359,18 @@ def work_orders():
         db.joinedload(WorkOrder.assigned_to), db.joinedload(WorkOrder.requester), db.joinedload(WorkOrder.category),
     )
 
+    sort = request.args.get('sort')
+    if sort not in WORK_ORDER_SORTS:
+        sort = 'priority'
+    direction = 'desc' if request.args.get('dir') == 'desc' else 'asc'
+
     board_columns = None
     board_truncated = False
     pagination = None
     per_page = None
     total = None
     items = []
+    first = 0
     board_total = 0
     if view == 'board':
         all_items = query.order_by(Priority.sort_order.asc(), WorkOrder.created_at.desc()).limit(BOARD_LIMIT + 1).all()
@@ -3194,33 +3381,89 @@ def work_orders():
         for wo in all_items:
             board_columns.setdefault(wo.status, []).append(wo)
     else:
-        page, per_page, offset = get_page_args(page_parameter="page", per_page_parameter="per_page")
+        page = max(request.args.get('page', 1, type=int), 1)
+        per_page = request.args.get('per_page', 25, type=int)
+        if per_page not in (10, 25, 50):
+            per_page = 25
+        offset = (page - 1) * per_page
+        first = offset + 1
         total = query.count()
-        items = query.order_by(Priority.sort_order.asc(), WorkOrder.created_at.desc()).offset(offset).limit(per_page).all()
+        items = _sort_work_orders(query, sort, direction).offset(offset).limit(per_page).all()
         pagination = Pagination(page=page, per_page=per_page, total=total, css_framework='bootstrap5')
 
     base_args = request.args.to_dict()
     base_args.pop('view', None)
-    table_view_url = url_for('routes.work_orders', view='table', **base_args)
-    board_view_url = url_for('routes.work_orders', view='board', **base_args)
+    page_arg = base_args.pop('page', None)
+    open_id = request.args.get('open', type=int)
+    base_args.pop('open', None)
+    view_urls = {v: url_for('routes.work_orders', view=v, **base_args) for v in ('table', 'split', 'board')}
+    if view == 'split':
+        base_args['view'] = 'split'
+    row_args = {**base_args, 'page': page_arg} if page_arg else base_args
+
+    selected = None
+    if view == 'split':
+        selected = db.session.get(WorkOrder, open_id) if open_id else None
+        if selected and not can_access_work_order(selected):
+            abort(403)
+        selected = selected or (items[0] if items else None)
+
+    priorities = Priority.query.order_by(Priority.sort_order).all()
+    categories = Category.query.order_by(Category.sort_order, Category.name).all()
+    staff = current_user.role_id in (1, 2, 3)
+    options = {
+        'priority_filter': [(p.id, p.name) for p in priorities],
+        'category_filter': [(c.id, c.name) for c in categories],
+        'site_filter': [(s.id, s.site_name) for s in sites],
+        'assigned_filter': ([('me', 'Me'), ('unassigned', 'Unassigned')]
+                            + _assignee_choices(_visible_site_ids())[1:]) if staff else [],
+        'source_filter': [(s, s) for s in workflow.SOURCES],
+    }
+    tabs = _work_order_tabs(view_counts, staff, status_filter, assigned_filter, due_filter, view)
+    bulk_options = {
+        'assignees': _assignee_choices(_visible_site_ids())[1:],
+        'priorities': [(p.id, p.name) for p in priorities if p.is_active],
+    } if staff else None
+    chips = _work_order_chips(base_args, options, view, any(t['active'] for t in tabs), search, status_filter, due_filter)
+
+    def sort_url(key):
+        flip = 'desc' if key == sort and direction == 'asc' else 'asc'
+        return url_for('routes.work_orders', **{**base_args, 'sort': key, 'dir': flip})
 
     return render_template(
         'work_orders.html',
-        work_orders=items, pagination=pagination, per_page=per_page, total=total,
-        current_path=current_path, current_page_name=current_page_name,
-        sites=sites, staff=current_user.role_id in (1, 2, 3),
-        priorities=Priority.query.order_by(Priority.sort_order).all(),
-        categories=Category.query.order_by(Category.sort_order, Category.name).all(),
-        assignees=_assignee_choices(_visible_site_ids())[1:] if current_user.role_id in (1, 2, 3) else [],
-        statuses=workflow.ALL_STATUSES, sources=workflow.SOURCES, status_badge=workflow.STATUS_BADGE,
-        status_filter=status_filter, search=search,
-        today=datetime.now(timezone.utc).date(), terminal_statuses=workflow.TERMINAL_STATUSES,
+        work_orders=items, pagination=pagination, per_page=per_page, total=total, first=first,
+        current_path=current_path, current_page_name=current_page_name, staff=staff,
+        priority_options=options['priority_filter'], category_options=options['category_filter'],
+        site_options=options['site_filter'], assignee_options=options['assigned_filter'],
+        source_options=options['source_filter'], tabs=tabs, chips=chips,
+        sort=sort, direction=direction, sort_urls={key: sort_url(key) for key in WORK_ORDER_SORTS},
+        statuses=workflow.ALL_STATUSES, status_filter=status_filter, search=search,
+        today=today, terminal_statuses=workflow.TERMINAL_STATUSES,
         view=view, board_columns=board_columns, board_truncated=board_truncated, board_total=board_total,
-        table_view_url=table_view_url, board_view_url=board_view_url,
+        view_urls=view_urls, row_args=row_args, bulk_options=bulk_options, selected=selected,
+        selected_activity=_work_order_activity(selected)[-6:] if selected else [],
+        next_statuses=workflow.allowed_transitions(selected.status) if selected else [],
     )
 
 
 # ****************** Requester submission (the simple mobile flow) ********
+def _prefill_location(form):
+    """Fill in the place from the link behind a scanned label, as far as the
+    person may choose it."""
+    asset = db.session.get(Asset, request.args.get('asset_id', 0, type=int))
+    facility_id = asset.facility_id if asset else request.args.get('facility_id', type=int)
+    room_id = asset.room_id if asset else request.args.get('room_id', type=int)
+    facility = db.session.get(Facility, facility_id) if facility_id in dict(form.facility_id.choices) else None
+    if facility is None:
+        return
+    form.site_id.data, form.facility_id.data = facility.site_id, facility.id
+    room = db.session.get(Room, room_id) if room_id else None
+    if room and room.facility_id == facility.id:
+        form.room_id.data = room.id
+    form.asset_id.data = asset.id if asset else None
+
+
 def _work_order_create_context(current_page_name):
     """
     Shared context for new_work_order.html — one page with two tabs instead
@@ -3241,8 +3484,17 @@ def _work_order_create_context(current_page_name):
     request_form.facility_id.choices = facility_choices
     request_form.room_id.choices = room_choices
     request_form.category_id.choices, _, request_form.priority_id.choices = _classification_choices()
+    request_form.category_id.choices.insert(0, (0, 'Choose…'))
     if request.method == 'GET' and current_user.site_id in dict(request_form.site_id.choices):
         request_form.site_id.data = current_user.site_id
+    if request.method == 'GET':
+        request_form.priority_id.data = _usual_priority(request_form.priority_id.choices)
+        request_form.category_id.data = 0
+        _prefill_location(request_form)
+    asset = db.session.get(Asset, request_form.asset_id.data) if request_form.asset_id.data else None
+    if asset is None or not can_access_site(asset.site_id) \
+            or (request_form.is_submitted() and asset.facility_id != request_form.facility_id.data):
+        asset = request_form.asset_id.data = None  # they chose another building after scanning
 
     # Site is a pure UI narrowing aid (the JS filters the Building list by
     # it) — the WorkOrder's real site_id still comes from the chosen
@@ -3263,9 +3515,10 @@ def _work_order_create_context(current_page_name):
         location_maps = _fill_staff_form_choices(full_form)
         if request.method == 'GET':
             full_form.site_id.data = current_user.site_id
+            full_form.priority_id.data = _usual_priority(full_form.priority_id.choices)
         asset_facilities = location_maps['asset_facilities']
 
-    return dict(request_form=request_form, full_form=full_form, current_page_name=current_page_name,
+    return dict(request_form=request_form, full_form=full_form, about_asset=asset, current_page_name=current_page_name,
                 facility_sites=facility_sites, room_facilities=room_facilities, asset_facilities=asset_facilities)
 
 
@@ -3280,7 +3533,7 @@ def request_work_order():
             flash('Selected building does not belong to the selected site.', 'danger')
             return render_template('new_work_order.html', active_tab='request', **ctx)
         site_id, error = _validate_work_order_links(
-            form.facility_id.data, form.room_id.data or None, None, form.category_id.data, None)
+            form.facility_id.data, form.room_id.data or None, form.asset_id.data, form.category_id.data, None)
         if error:
             flash(error, 'danger')
             return render_template('new_work_order.html', active_tab='request', **ctx)
@@ -3291,6 +3544,7 @@ def request_work_order():
             site_id=site_id,
             facility_id=form.facility_id.data,
             room_id=form.room_id.data or None,
+            asset_id=form.asset_id.data,
             title=form.title.data,
             description=form.description.data,
             source=workflow.SOURCE_REQUEST,
@@ -3313,18 +3567,18 @@ def request_work_order():
             return redirect(request.url)
         db.session.commit()
         flash(f'Request {wo.wo_number} submitted. The M&O team will review it.', 'success')
-        return redirect(url_for('routes.work_orders'))
+        return redirect(url_for('routes.edit_work_order', work_order_id=wo.id, submitted=1))
 
     return render_template('new_work_order.html', active_tab='request', **ctx)
 
 
-def _fill_staff_form_choices(form, current=None):
+def _fill_staff_form_choices(form, current=None, short=False):
     site_ids = _visible_site_ids()
     if site_ids:
         form.site_id.choices = [(s.id, s.site_name) for s in Site.query.filter(Site.id.in_(site_ids)).all()]
     else:
         form.site_id.choices = [(s.id, s.site_name) for s in Site.query.order_by(Site.site_name).all()]
-    form.facility_id.choices, form.room_id.choices, form.asset_id.choices = _location_choices(site_ids, current)
+    form.facility_id.choices, form.room_id.choices, form.asset_id.choices = _location_choices(site_ids, current, short=short)
     form.category_id.choices, form.subcategory_id.choices, form.priority_id.choices = _classification_choices(current)
     form.assigned_to_id.choices = _assignee_choices(site_ids)
     vendor_qs = Vendor.query.filter_by(is_active=True).order_by(Vendor.name).all()
@@ -3426,10 +3680,18 @@ def _work_order_checklist_pairs(wo):
 
 
 # ****************** Work Order detail / edit *******************************
+def _work_order_activity(wo):
+    """Comments and status changes as one list, oldest first."""
+    events = [{'kind': 'comment', 'at': c.created_at, 'user': c.user, 'text': c.content} for c in wo.comments]
+    events += [{'kind': 'status', 'at': h.changed_at, 'user': h.changed_by, 'text': h.note,
+                'from': h.from_status, 'to': h.to_status} for h in reversed(wo.status_history)]
+    return sorted(events, key=lambda e: e['at'])
+
+
 @routes_blueprint.route('/edit_work_order/<int:work_order_id>', methods=['GET', 'POST'])
 @login_required
 def edit_work_order(work_order_id):
-    current_page_name = 'Work Order'
+    current_page_name = 'Work order'
     wo = WorkOrder.query.get_or_404(work_order_id)
     if not can_access_work_order(wo):
         abort(403)
@@ -3437,16 +3699,18 @@ def edit_work_order(work_order_id):
     checklist_pairs = _work_order_checklist_pairs(wo)
 
     form = WorkOrderForm(obj=wo)
-    location_maps = _fill_staff_form_choices(form, wo)
+    location_maps = _fill_staff_form_choices(form, wo, short=True)
     status_form = WorkOrderStatusForm()
     status_form.new_status.choices = [(s, s) for s in workflow.allowed_transitions(wo.status)]
-    comment_form = WorkOrderCommentForm()
-    labor_form = WorkOrderLaborForm()
+    comment_form = _own_ids(WorkOrderCommentForm(), 'comment')
+    labor_form = _own_ids(WorkOrderLaborForm(), 'labor')
     labor_form.technician_id.choices = _assignee_choices(_visible_site_ids())[1:]  # drop "Unassigned"
-    material_form = WorkOrderMaterialForm()
+    material_form = _own_ids(WorkOrderMaterialForm(), 'material')
     material_form.vendor_id.choices = [(0, '-- No vendor --')] + [
         (v.id, v.name) for v in Vendor.query.filter_by(is_active=True).order_by(Vendor.name).all()]
-    cost_form = CostRecordForm(obj=wo.cost_record)
+    cost_form = _own_ids(CostRecordForm(obj=wo.cost_record), 'cost')
+    use_part_form = _own_ids(UsePartForm(), 'use')
+    use_part_form.stock_id.choices = stock_module.choices_for(wo) if manage else []
     if request.method == 'GET':
         for field, value in (('facility_id', wo.facility_id), ('room_id', wo.room_id), ('asset_id', wo.asset_id),
                              ('subcategory_id', wo.subcategory_id), ('assigned_to_id', wo.assigned_to_id),
@@ -3464,8 +3728,8 @@ def edit_work_order(work_order_id):
                 flash(error, 'danger')
                 return render_template('edit_work_order.html', form=form, status_form=status_form,
                     comment_form=comment_form, labor_form=labor_form, material_form=material_form,
-                    cost_form=cost_form, wo=wo, manage=manage, current_page_name=current_page_name,
-                    status_badge=workflow.STATUS_BADGE, checklist_pairs=checklist_pairs, **location_maps)
+                    cost_form=cost_form, use_part_form=use_part_form, wo=wo, manage=manage, current_page_name=current_page_name,
+                    activity=_work_order_activity(wo), checklist_pairs=checklist_pairs, **location_maps)
             assignee_changed = wo.assigned_to_id != old_assignee_id
             wo.updated_at = datetime.now(timezone.utc)
 
@@ -3482,8 +3746,8 @@ def edit_work_order(work_order_id):
 
     return render_template('edit_work_order.html', form=form, status_form=status_form,
         comment_form=comment_form, labor_form=labor_form, material_form=material_form,
-        cost_form=cost_form, wo=wo, manage=manage, current_page_name=current_page_name,
-        status_badge=workflow.STATUS_BADGE, recurring_groups=analytics.related_recurring_groups(wo),
+        cost_form=cost_form, use_part_form=use_part_form, wo=wo, manage=manage, current_page_name=current_page_name,
+        activity=_work_order_activity(wo), recurring_groups=analytics.related_recurring_groups(wo),
         checklist_pairs=checklist_pairs, **location_maps)
 
 
@@ -3596,11 +3860,12 @@ def delete_work_order_material(material_id):
     wo = entry.work_order
     if not can_manage_work_order(wo):
         abort(403)
+    returned = stock_module.put_back(entry, current_user)
     db.session.delete(entry)
     db.session.flush()
     costs_module.refresh_cost_record(wo)
     db.session.commit()
-    flash('Material removed.', 'warning')
+    flash('Material removed and put back in stock.' if returned else 'Material removed.', 'warning')
     return redirect(url_for('routes.edit_work_order', work_order_id=wo.id))
 
 
@@ -3634,7 +3899,7 @@ def update_work_order_cost(work_order_id):
 @routes_blueprint.route('/cost_rollups')
 @login_required
 def cost_rollups():
-    current_page_name = 'Cost Rollups'
+    current_page_name = 'Cost rollups'
     is_staff()
     dimension = request.args.get('dimension', 'facility')
     if dimension not in costs_module.ROLLUP_DIMENSIONS:
@@ -3652,31 +3917,6 @@ def cost_rollups():
     rows = costs_module.cost_rollup(query.all(), dimension)
     return render_template('cost_rollups.html', rows=rows, dimension=dimension,
         dimensions=costs_module.ROLLUP_DIMENSIONS, dimension_labels=costs_module.ROLLUP_LABELS,
-        current_path=request.path, current_page_name=current_page_name)
-
-
-# ****************** Technician Workload *******************************
-@routes_blueprint.route('/technician_workload')
-@login_required
-def technician_workload():
-    current_page_name = 'Technician Workload'
-    is_staff()
-    site_ids = _visible_site_ids()
-
-    tech_query = User.query.filter_by(role_id=3, status='Active')
-    if site_ids:
-        tech_query = tech_query.filter(User.site_id.in_(site_ids))
-    technicians = tech_query.order_by(User.first_name).all()
-
-    wo_query = WorkOrder.query.filter(WorkOrder.assigned_to_id.isnot(None))
-    if site_ids:
-        wo_query = wo_query.filter(WorkOrder.site_id.in_(site_ids))
-    work_orders_by_tech = {}
-    for wo in wo_query.all():
-        work_orders_by_tech.setdefault(wo.assigned_to_id, []).append(wo)
-
-    rows = costs_module.technician_workload(technicians, work_orders_by_tech)
-    return render_template('technician_workload.html', rows=rows,
         current_path=request.path, current_page_name=current_page_name)
 
 
@@ -3738,6 +3978,81 @@ def update_work_order_status_board(work_order_id):
     send_work_order_notification('status', wo, old_status=old_status, new_status=wo.status)
     flash(f'{wo.wo_number} moved to {wo.status}.', 'success')
     return redirect(url_for('routes.work_orders', view='board'))
+
+
+BULK_LIMIT = 100
+
+
+@routes_blueprint.route('/work_orders/bulk', methods=['POST'])
+@login_required
+def bulk_update_work_orders():
+    """Assign, prioritize or change the status of several work orders at once.
+
+    Each work order is changed completely or not at all: one whose status
+    cannot make the requested move is skipped and reported, and the others
+    still go through. Including one the user may not manage refuses them all. The split view's detail panel
+    posts here too, with a single id."""
+    is_staff()
+    back = f"{url_for('routes.work_orders')}?{request.form.get('back', '')}".rstrip('?')
+    ids = list(dict.fromkeys(request.form.getlist('ids', type=int)))
+    status = request.form.get('status', '')
+    priority = assignee = None
+    unassign = request.form.get('assigned_to_id') == '0'
+
+    if request.form.get('priority_id'):
+        priority = db.session.get(Priority, request.form.get('priority_id', 0, type=int))
+        if priority is None or not priority.is_active:
+            abort(400)
+    if request.form.get('assigned_to_id') and not unassign:
+        assignee_id = request.form.get('assigned_to_id', type=int)
+        if assignee_id not in dict(_assignee_choices(_visible_site_ids())):
+            abort(400)
+        assignee = db.session.get(User, assignee_id)
+    if status and status not in workflow.ALL_STATUSES:
+        abort(400)
+
+    if not ids:
+        flash('Select at least one work order first.', 'warning')
+        return redirect(back)
+    if len(ids) > BULK_LIMIT:
+        flash(f'Change at most {BULK_LIMIT} work orders at a time.', 'warning')
+        return redirect(back)
+    if not (status or priority or assignee or unassign):
+        flash('Choose what to change: person, priority or status.', 'warning')
+        return redirect(back)
+
+    selected = WorkOrder.query.filter(WorkOrder.id.in_(ids)).order_by(WorkOrder.id).all()
+    if not all(can_manage_work_order(wo) for wo in selected):
+        abort(403)
+    changed, skipped, messages = [], [], []
+    for wo in selected:
+        old_status, old_assignee = wo.status, wo.assigned_to_id
+        if status and status != wo.status:
+            try:
+                workflow.apply_transition(wo, status, current_user)
+            except WorkflowError as e:  # raised before anything on the work order changes
+                skipped.append(f'{wo.wo_number}: {e}')
+                continue
+        if priority:
+            wo.priority_id = priority.id
+        if assignee or unassign:
+            wo.assigned_to_id = assignee.id if assignee else None
+        wo.updated_at = datetime.now(timezone.utc)
+        changed.append(wo)
+        if assignee and old_assignee != assignee.id:
+            messages.append(('assigned', wo, {'new_assignee': assignee}))
+        if wo.status != old_status:
+            messages.append(('status', wo, {'old_status': old_status, 'new_status': wo.status}))
+    db.session.commit()
+
+    for event_name, wo, details in messages:
+        send_work_order_notification(event_name, wo, **details)
+    if changed:
+        flash(f'{changed[0].wo_number} updated.' if len(changed) == 1 else f'{len(changed)} work orders updated.', 'success')
+    if skipped:
+        more = f' and {len(skipped) - 5} more' if len(skipped) > 5 else ''
+        flash(f'Not changed: {" ".join(skipped[:5])}{more}', 'danger')
+    return redirect(back)
 
 
 @routes_blueprint.route('/add_work_order_comment/<int:work_order_id>', methods=['POST'])
@@ -3819,6 +4134,7 @@ def _fill_maintenance_plan_choices(form, current=None):
     form.category_id.choices = [(c.id, c.name) for c in Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()]
     form.priority_id.choices = [(p.id, p.name) for p in Priority.query.filter_by(is_active=True).order_by(Priority.sort_order).all()]
     form.assigned_to_id.choices = _assignee_choices()
+    form.meter_kind.choices = [('', 'No meter')] + [(k, f'{k} ({unit})') for k, unit in METER_KINDS.items()]
 
 
 def _validate_maintenance_plan_target(form):
@@ -3829,13 +4145,15 @@ def _validate_maintenance_plan_target(form):
         return None, None, 'Choose exactly one: a specific asset, or an asset type.'
     if form.frequency.data == pm.CUSTOM and not form.custom_interval_days.data:
         return None, None, 'A custom interval (in days) is required for Custom frequency.'
+    if bool(form.meter_kind.data) != bool(form.meter_interval.data):
+        return None, None, 'To use a meter, choose which one and how often. Otherwise leave both empty.'
     return asset_id, asset_type_id, None
 
 
 @routes_blueprint.route('/maintenance_plans')
 @login_required
 def maintenance_plans():
-    current_page_name = 'Manage PM Plans'
+    current_page_name = 'PM plans'
     is_admin()
     items = MaintenancePlan.query.order_by(MaintenancePlan.name).all()
     return render_template('maintenance_plans.html', plans=items,
@@ -3845,7 +4163,7 @@ def maintenance_plans():
 @routes_blueprint.route('/add_maintenance_plan', methods=['GET', 'POST'])
 @login_required
 def add_maintenance_plan():
-    current_page_name = 'New PM Plan'
+    current_page_name = 'New PM plan'
     is_admin()
     form = MaintenancePlanForm()
     _fill_maintenance_plan_choices(form)
@@ -3863,6 +4181,8 @@ def add_maintenance_plan():
             frequency=form.frequency.data,
             custom_interval_days=form.custom_interval_days.data if form.frequency.data == pm.CUSTOM else None,
             start_date=form.start_date.data,
+            meter_kind=form.meter_kind.data or None,
+            meter_interval=form.meter_interval.data,
             category_id=form.category_id.data,
             priority_id=form.priority_id.data,
             assigned_to_id=form.assigned_to_id.data or None,
@@ -3886,7 +4206,7 @@ def edit_maintenance_plan(plan_id):
     plan = MaintenancePlan.query.get_or_404(plan_id)
     form = MaintenancePlanForm(obj=plan)
     _fill_maintenance_plan_choices(form, plan)
-    item_form = MaintenanceChecklistItemForm()
+    item_form = _own_ids(MaintenanceChecklistItemForm(), 'item')
     if request.method == 'GET':
         form.asset_id.data = plan.asset_id or 0
         form.asset_type_id.data = plan.asset_type_id or 0
@@ -3904,6 +4224,10 @@ def edit_maintenance_plan(plan_id):
         plan.frequency = form.frequency.data
         plan.custom_interval_days = form.custom_interval_days.data if form.frequency.data == pm.CUSTOM else None
         plan.start_date = form.start_date.data
+        if (plan.meter_kind or '', plan.meter_interval) != (form.meter_kind.data or '', form.meter_interval.data):
+            plan.meter_kind = form.meter_kind.data or None
+            plan.meter_interval = form.meter_interval.data
+            pm.restart_meter(plan)
         plan.category_id = form.category_id.data
         plan.priority_id = form.priority_id.data
         plan.assigned_to_id = form.assigned_to_id.data or None
@@ -3967,7 +4291,7 @@ def delete_maintenance_checklist_item(item_id):
 @routes_blueprint.route('/pm_dashboard')
 @login_required
 def pm_dashboard():
-    current_page_name = 'Preventive Maintenance'
+    current_page_name = 'Preventive maintenance'
     is_staff()
 
     query = MaintenanceSchedule.query.join(MaintenancePlan).filter(MaintenancePlan.is_active.is_(True)) \
@@ -4018,7 +4342,7 @@ def can_access_inspection(inspection):
 @routes_blueprint.route('/inspection_templates')
 @login_required
 def inspection_templates():
-    current_page_name = 'Manage Inspection Templates'
+    current_page_name = 'Inspection templates'
     is_admin()
     items = InspectionTemplate.query.order_by(InspectionTemplate.name).all()
     return render_template('inspection_templates.html', templates=items,
@@ -4028,7 +4352,7 @@ def inspection_templates():
 @routes_blueprint.route('/add_inspection_template', methods=['GET', 'POST'])
 @login_required
 def add_inspection_template():
-    current_page_name = 'New Inspection Template'
+    current_page_name = 'New inspection template'
     is_admin()
     form = InspectionTemplateForm()
     form.category_id.choices = [(c.id, c.name) for c in Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()]
@@ -4060,8 +4384,8 @@ def edit_inspection_template(template_id):
     form = InspectionTemplateForm(obj=template)
     form.category_id.choices = [(c.id, c.name) for c in Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()]
     form.priority_id.choices = [(p.id, p.name) for p in Priority.query.filter_by(is_active=True).order_by(Priority.sort_order).all()]
-    item_form = InspectionItemForm()
-    preset_form = InspectionQuestionPresetForm()
+    item_form = _own_ids(InspectionItemForm(), 'item')
+    preset_form = _own_ids(InspectionQuestionPresetForm(), 'preset')
     presets = InspectionQuestionPreset.query.order_by(InspectionQuestionPreset.category, InspectionQuestionPreset.sort_order).all()
     active_tab = request.args.get('tab', 'template')
 
@@ -4171,7 +4495,7 @@ def delete_inspection_question_preset(template_id, preset_id):
 @routes_blueprint.route('/inspection_cycles')
 @login_required
 def inspection_cycles():
-    current_page_name = 'Inspection Cycles'
+    current_page_name = 'Inspection cycles'
     is_admin()
     cycles = InspectionCycle.query.order_by(InspectionCycle.id.desc()).all()
     return render_template('inspection_cycles.html', cycles=cycles,
@@ -4181,7 +4505,7 @@ def inspection_cycles():
 @routes_blueprint.route('/add_inspection_cycle', methods=['GET', 'POST'])
 @login_required
 def add_inspection_cycle():
-    current_page_name = 'New Inspection Cycle'
+    current_page_name = 'New inspection cycle'
     is_admin()
     form = InspectionCycleForm()
     if form.validate_on_submit():
@@ -4208,7 +4532,7 @@ def add_inspection_cycle():
 @routes_blueprint.route('/edit_inspection_cycle/<int:cycle_id>', methods=['GET', 'POST'])
 @login_required
 def edit_inspection_cycle(cycle_id):
-    current_page_name = 'Edit Inspection Cycle'
+    current_page_name = 'Edit inspection cycle'
     is_admin()
     cycle = InspectionCycle.query.get_or_404(cycle_id)
     form = InspectionCycleForm(obj=cycle)
@@ -4264,7 +4588,7 @@ def inspections():
 @routes_blueprint.route('/add_inspection', methods=['GET', 'POST'])
 @login_required
 def add_inspection():
-    current_page_name = 'Schedule Inspection'
+    current_page_name = 'Schedule inspection'
     is_staff()
     form = InspectionForm()
     site_ids = _visible_site_ids()
@@ -4363,7 +4687,7 @@ def add_inspection():
 @routes_blueprint.route('/start_walkthrough', methods=['GET', 'POST'])
 @login_required
 def start_walkthrough():
-    current_page_name = 'Start Facilities Audit'
+    current_page_name = 'Start facilities audit'
     is_staff()  # bulk-creating one Inspection per room — same access level as add_inspection (one at a time)
     form = StartWalkthroughForm()
     site_ids = _visible_site_ids()
@@ -4449,7 +4773,7 @@ def start_walkthrough():
 @routes_blueprint.route('/walkthrough/<int:inspection_id>')
 @login_required
 def walkthrough_room(inspection_id):
-    current_page_name = 'Facilities Audit'
+    current_page_name = 'Facilities audit'
     is_staff()
     inspection = Inspection.query.get_or_404(inspection_id)
     if not can_access_inspection(inspection):
@@ -4605,7 +4929,7 @@ def delete_inspection_attachment(attachment_id):
 @routes_blueprint.route('/inspection_dashboard')
 @login_required
 def inspection_dashboard():
-    current_page_name = 'Inspections Due'
+    current_page_name = 'Inspections due'
     is_staff()
     query = Inspection.query.filter_by(status='Scheduled').options(db.joinedload(Inspection.template))
     if current_user.role_id == 3:
@@ -4631,7 +4955,7 @@ def inspection_dashboard():
 @routes_blueprint.route('/vendors')
 @login_required
 def vendors():
-    current_page_name = 'Manage Vendors'
+    current_page_name = 'Vendors'
     is_admin()
     items = Vendor.query.order_by(Vendor.name).all()
     return render_template('vendors.html', vendors=items,
@@ -4642,7 +4966,7 @@ def vendors():
 @routes_blueprint.route('/add_vendor', methods=['GET', 'POST'])
 @login_required
 def add_vendor():
-    current_page_name = 'New Vendor'
+    current_page_name = 'New vendor'
     is_admin()
     form = VendorForm()
     if form.validate_on_submit():
@@ -4705,7 +5029,7 @@ def delete_vendor(vendor_id):
 @routes_blueprint.route('/vendor_performance')
 @login_required
 def vendor_performance():
-    current_page_name = 'Vendor Performance'
+    current_page_name = 'Vendor performance'
     is_staff()
     site_ids = _visible_site_ids()
 
@@ -4742,7 +5066,7 @@ def vendor_performance():
 @routes_blueprint.route('/projects')
 @login_required
 def projects():
-    current_page_name = 'Capital Projects'
+    current_page_name = 'Capital projects'
     is_staff()
     status_filter = request.args.get('status_filter', 'active')
     search = request.args.get('search', '').strip()
@@ -4771,7 +5095,7 @@ def projects():
 @routes_blueprint.route('/add_project', methods=['GET', 'POST'])
 @login_required
 def add_project():
-    current_page_name = 'New Capital Project'
+    current_page_name = 'New capital project'
     is_admin()  # only Admins reach this route, so _visible_site_ids() is always unrestricted here
     form = ProjectForm()
     form.status.choices = [(s, s) for s in PROJECT_STATUSES]
@@ -4797,7 +5121,7 @@ def add_project():
 @routes_blueprint.route('/edit_project/<int:project_id>', methods=['GET', 'POST'])
 @login_required
 def edit_project(project_id):
-    current_page_name = 'Capital Project'
+    current_page_name = 'Capital project'
     active_tab = request.args.get('tab', 'details')
     project = Project.query.get_or_404(project_id)
     if not can_access_site(project.site_id):
@@ -4806,15 +5130,15 @@ def edit_project(project_id):
     form = ProjectForm(obj=project)
     form.status.choices = [(s, s) for s in PROJECT_STATUSES]
     form.site_id.choices = [(s.id, s.site_name) for s in Site.query.order_by(Site.site_name).all()]
-    task_form = ProjectTaskForm()
+    task_form = _own_ids(ProjectTaskForm(), 'task')
     task_form.assigned_to_id.choices = _assignee_choices(_visible_site_ids())
-    cost_form = ProjectCostForm()
+    cost_form = _own_ids(ProjectCostForm(), 'cost')
     cost_form.vendor_id.choices = [(0, '-- No vendor --')] + [
         (v.id, v.name) for v in Vendor.query.filter_by(is_active=True).order_by(Vendor.name).all()]
-    vendor_form = ProjectVendorForm()
+    vendor_form = _own_ids(ProjectVendorForm(), 'vendor')
     vendor_form.vendor_id.choices = [(v.id, v.name) for v in Vendor.query.filter_by(is_active=True)
                                      .order_by(Vendor.name).all() if v not in project.vendors]
-    dependency_form = ProjectTaskDependencyForm()
+    dependency_form = _own_ids(ProjectTaskDependencyForm(), 'dependency')
     task_choices = [(t.id, t.name) for t in project.tasks]
     dependency_form.predecessor_id.choices = task_choices
     dependency_form.successor_id.choices = task_choices
@@ -4882,7 +5206,7 @@ def add_project_task(project_id):
 @routes_blueprint.route('/edit_project_task/<int:task_id>', methods=['GET', 'POST'])
 @login_required
 def edit_project_task(task_id):
-    current_page_name = 'Project Task'
+    current_page_name = 'Project task'
     is_admin()
     task = ProjectTask.query.get_or_404(task_id)
     form = ProjectTaskForm(obj=task)
@@ -5121,7 +5445,7 @@ def delete_project_document(document_id):
 @routes_blueprint.route('/capital_replacement')
 @login_required
 def capital_replacement():
-    current_page_name = 'Capital Replacement'
+    current_page_name = 'Capital replacement'
     is_staff()
     query = Asset.query.filter_by(is_active=True).options(
         db.joinedload(Asset.asset_type), db.joinedload(Asset.facility), db.joinedload(Asset.work_orders))
@@ -5235,7 +5559,7 @@ def view_report(report_key):
 @routes_blueprint.route('/sla_rules')
 @login_required
 def sla_rules():
-    current_page_name = 'SLA Rules'
+    current_page_name = 'Response targets'
     is_admin()
     priorities = Priority.query.order_by(Priority.sort_order, Priority.name).all()
     return render_template('sla_rules.html', priorities=priorities,
@@ -5245,7 +5569,7 @@ def sla_rules():
 @routes_blueprint.route('/edit_sla_rule/<int:priority_id>', methods=['GET', 'POST'])
 @login_required
 def edit_sla_rule(priority_id):
-    current_page_name = 'SLA Rule'
+    current_page_name = 'SLA rule'
     is_admin()
     priority = Priority.query.get_or_404(priority_id)
     rule = SLARule.query.filter_by(priority_id=priority_id).first()
@@ -5283,7 +5607,7 @@ def delete_sla_rule(rule_id):
 @routes_blueprint.route('/notification_preferences', methods=['GET', 'POST'])
 @login_required
 def notification_preferences():
-    current_page_name = 'Notification Preferences'
+    current_page_name = 'Notification preferences'
     pref = current_user.notification_preference
     form = NotificationPreferenceForm(obj=pref) if pref else NotificationPreferenceForm(
         **{event: True for event in NOTIFICATION_EVENTS})
@@ -5309,9 +5633,7 @@ def notification_preferences():
 def search():
     current_page_name = 'Search'
     query_text = request.args.get('q', '').strip()
-    site_ids = _visible_site_ids()
-    include_users = is_admin_bool()
-    results = search_module.global_search(query_text, site_ids, include_users) if query_text else []
+    results = _search_for_current_user(query_text)
     return render_template('search.html', query_text=query_text, results=results,
         too_short=bool(query_text) and len(query_text) < search_module.MIN_QUERY_LENGTH,
         current_path=request.path, current_page_name=current_page_name)
@@ -5323,11 +5645,27 @@ def is_admin_bool():
     return current_user.is_authenticated and current_user.role_id == 1
 
 
+def _search_for_current_user(query_text):
+    own_only = None if current_user.role_id in (1, 2, 3) else current_user.id
+    return search_module.global_search(query_text, _visible_site_ids(), is_admin_bool(), own_only)
+
+
+@routes_blueprint.route('/search/suggest')
+@login_required
+@limiter.limit("120 per minute", key_func=get_remote_address)
+def search_suggest():
+    """The same results as /search, as JSON for the quick search dialog."""
+    groups = _search_for_current_user(request.args.get('q', '').strip()[:100])
+    return jsonify([{'group': label, 'title': row['title'], 'subtitle': row['subtitle'],
+                     'url': url_for(row['endpoint'], **row['params'])}
+                    for label, rows in groups for row in rows[:5]])
+
+
 # ****************** Document Library (aggregates existing attachments) *****
 @routes_blueprint.route('/documents')
 @login_required
 def documents():
-    current_page_name = 'Document Library'
+    current_page_name = 'Document library'
     is_staff()
     q = request.args.get('q', '').strip()
     type_filter = request.args.get('type', '')
@@ -5347,7 +5685,7 @@ def documents():
 @routes_blueprint.route('/csv_import')
 @login_required
 def csv_import_index():
-    current_page_name = 'CSV Import'
+    current_page_name = 'CSV import'
     is_admin()
     recent = CsvImportLog.query.order_by(CsvImportLog.uploaded_at.desc()).limit(20).all()
     return render_template('csv_import.html', entities=csv_import_module.ENTITY_SPECS,
@@ -5370,7 +5708,7 @@ def csv_import_template(entity_type):
 @login_required
 @limiter.limit("10 per minute", key_func=get_remote_address)
 def csv_import_upload(entity_type):
-    current_page_name = 'CSV Import'
+    current_page_name = 'CSV import'
     is_admin()
     if entity_type not in csv_import_module.ENTITY_SPECS:
         abort(404)
@@ -5418,7 +5756,7 @@ def csv_import_upload(entity_type):
 @routes_blueprint.route('/audit_log')
 @login_required
 def audit_log():
-    current_page_name = 'Audit Log'
+    current_page_name = 'Audit log'
     is_admin()
     entity_type = request.args.get('entity_type') or None
     entity_id = request.args.get('entity_id', type=int)

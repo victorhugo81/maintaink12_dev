@@ -39,6 +39,8 @@ def generate_work_order_for_failures(inspection, user=None):
     from application.models import WorkOrder
     from application import workflow
 
+    # The caller has just flushed the results; don't trust a list loaded earlier
+    db.session.expire(inspection, ['results'])
     failed = [r for r in inspection.results if r.result == 'Fail']
     if not failed:
         return None

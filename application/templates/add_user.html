@@ -3,43 +3,33 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3">Add New User</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Add new user</h1>
                 </div>
             </div>
-            <div class="card-body px-4 pb-4">
+            <div class="ui-card ui-card-body">
                 <form method="POST">
                     {{ form.hidden_tag() }}
-                    <div class="col-12 d-flex justify-content-end align-items-center sticky-top bg-white py-2 mb-4 border-bottom">
-                        <div class="d-flex justify-content-end gap-2 mt-3">
-                            {{ form.submit(class="btn bg-gradient-main") }}
-                            <a type="button" class="btn reset-button-box shadow-dark" href="/users">Back</a>
-                        </div>
-                    </div>
 
                     <!-- Section: Personal Info -->
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-3">Personal Information</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Personal information</h2>
                     <div class="row g-3">
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>
-                            {{ form.first_name.label(class="form-label") }}
-                            {{ form.first_name(class="form-control text-capitalize") }}
+                            {{ form.first_name.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.first_name(class="form-control") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
                             {{ form.middle_name.label(class="form-label") }}
-                            {{ form.middle_name(class="form-control text-capitalize") }}
+                            {{ form.middle_name(class="form-control") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>      
-                            {{ form.last_name.label(class="form-label") }}
-                            {{ form.last_name(class="form-control text-capitalize") }}
+                            {{ form.last_name.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.last_name(class="form-control") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>      
-                            {{ form.email.label(class="form-label") }}
+                            {{ form.email.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
                             {{ form.email(class="form-control", type="email") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
@@ -49,35 +39,36 @@
                     </div>
 
                     <!-- Section: Account & Placement -->
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Account & Placement</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Account & placement</h2>
                     <div class="row g-3">
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>      
-                            {{ form.role_id.label(class="form-label") }}
-                            {{ form.role_id(class="form-select-box form-select") }}
+                            {{ form.role_id.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.role_id(class="form-select") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>      
-                            {{ form.status.label(class="form-label") }}
-                            {{ form.status(class="form-select-box form-select") }}
+                            {{ form.status.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.status(class="form-select") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>      
-                            {{ form.site_id.label(class="form-label") }}
-                            {{ form.site_id(class="form-select-box form-select") }}
+                            {{ form.site_id.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.site_id(class="form-select") }}
                         </div>
                     </div>
 
                     <!-- Section: Password -->
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Security</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Security</h2>
                     <div class="row g-3">
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>      
-                            {{ form.password.label(class="form-label") }}
+                            {{ form.password.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
                             {{ form.password(class="form-control", type="password", required=True) }}
-                            <p class="form-text text-muted mt-1">Min 8 characters with uppercase, lowercase, and a number.</p>
+                            <p class="form-text ui-muted mt-1">At least 12 characters, with an uppercase letter, a lowercase letter, a number and a special character.</p>
+                        </div>
+                    </div>
+
+                    <div class="ui-form-bar">
+                        <div class="d-flex justify-content-end gap-2 mt-3">
+                            {{ form.submit(class="btn btn-primary") }}
+                            <a class="btn btn-outline-secondary" href="/users">Back</a>
                         </div>
                     </div>
                 </form>

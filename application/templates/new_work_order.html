@@ -1,122 +1,64 @@
 {% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% set staff = full_form is not none %}
+{% block title %}{{ 'New work order' if staff else 'Report a problem' }}{% endblock %}
+{% macro req(field, id=None) %}{{ field.label(for_=id or field.id) }} <span class="ui-req" aria-hidden="true">*</span>{% endmacro %}
 {% block content %}
-
-<div class="row justify-content-center">
-    <div class="col-12 col-lg-8 col-width-95">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3">New Work Order</h2>
-                </div>
-            </div>
-            <div class="card-body px-4 pb-4">
-
-                {% if full_form %}
-                <ul class="nav nav-tabs mb-4" id="workOrderTabs" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link{% if active_tab == 'request' %} active{% endif %}" id="request-tab"
-                                data-bs-toggle="tab" data-bs-target="#request-pane" type="button" role="tab"
-                                aria-controls="request-pane" aria-selected="{{ 'true' if active_tab == 'request' else 'false' }}">
-                            <i class="material-symbols-rounded position-relative me-1" style="font-size:1rem; vertical-align:middle;">front_hand</i>
-                            Request Maintenance
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link{% if active_tab == 'full' %} active{% endif %}" id="full-tab"
-                                data-bs-toggle="tab" data-bs-target="#full-pane" type="button" role="tab"
-                                aria-controls="full-pane" aria-selected="{{ 'true' if active_tab == 'full' else 'false' }}">
-                            <i class="material-symbols-rounded position-relative me-1" style="font-size:1rem; vertical-align:middle;">build</i>
-                            Full Work Order
-                        </button>
-                    </li>
-                </ul>
-                {% endif %}
-
-                <div class="tab-content" id="workOrderTabContent">
-
-                    <!-- Request Maintenance (lightweight, everyone) -->
-                    <div class="tab-pane fade{% if active_tab == 'request' %} show active{% endif %}" id="request-pane" role="tabpanel" aria-labelledby="request-tab">
-                        {% if not request_form.facility_id.choices %}
-                        <p class="text-secondary text-sm">No buildings are set up for your site yet — please contact the M&amp;O office.</p>
-                        {% endif %}
-                        <form method="POST" action="{{ url_for('routes.request_work_order') }}" enctype="multipart/form-data">
-                            {{ request_form.hidden_tag() }}
-                            <div class="row g-3 mt-1">
-                                <div class="col-12">
-                                    <span aria-hidden="true" class="text-danger ms-1">*</span>
-                                    {{ request_form.title.label(class="form-label") }}
-                                    {{ request_form.title(class="form-control form-control-lg", placeholder="e.g. Classroom too hot, leaking sink, broken door latch", autofocus=True) }}
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    <span aria-hidden="true" class="text-danger ms-1">*</span>
-                                    {{ request_form.site_id.label(class="form-label") }}
-                                    {{ request_form.site_id(class="form-select-box form-select form-select-lg", id="request-site") }}
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    <span aria-hidden="true" class="text-danger ms-1">*</span>
-                                    {{ request_form.facility_id.label(class="form-label") }}
-                                    {{ request_form.facility_id(class="form-select-box form-select form-select-lg", id="request-facility") }}
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    {{ request_form.room_id.label(class="form-label") }}
-                                    {{ request_form.room_id(class="form-select-box form-select form-select-lg", id="request-room") }}
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    <span aria-hidden="true" class="text-danger ms-1">*</span>
-                                    {{ request_form.category_id.label(class="form-label") }}
-                                    {{ request_form.category_id(class="form-select-box form-select form-select-lg") }}
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    <span aria-hidden="true" class="text-danger ms-1">*</span>
-                                    {{ request_form.priority_id.label(class="form-label") }}
-                                    {{ request_form.priority_id(class="form-select-box form-select form-select-lg") }}
-                                </div>
-                                <div class="col-12">
-                                    {{ request_form.description.label(class="form-label") }}
-                                    {{ request_form.description(class="form-control", rows=4, placeholder="Anything that helps the technician find and fix it") }}
-                                </div>
-                                <div class="col-12">
-                                    {{ request_form.attachment.label(class="form-label") }}
-                                    {{ request_form.attachment(class="form-control form-control-lg", accept="image/jpeg,image/png", capture="environment") }}
-                                </div>
-                                <div class="col-12 d-grid gap-2 mt-4">
-                                    {{ request_form.submit(class="btn btn-lg bg-gradient-main") }}
-                                    <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.work_orders') }}">Cancel</a>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-
-                    <!-- Full Work Order (M&O staff only) -->
-                    {% if full_form %}
-                    <div class="tab-pane fade{% if active_tab == 'full' %} show active{% endif %}" id="full-pane" role="tabpanel" aria-labelledby="full-tab">
-                        <form method="POST" action="{{ url_for('routes.add_work_order') }}" enctype="multipart/form-data">
+<div class="{{ 'ui-medium' if active_tab == 'full' else 'ui-narrow' }} mx-auto">
+<div class="ui-page-head"><div><h1>{{ 'New work order' if staff else 'Report a problem' }}</h1>{% if not staff %}<p>Tell us where and what. We'll take it from there.</p>{% endif %}</div></div>
+<div class="ui-card">
+  {% if staff %}
+  <nav class="ui-tabs" aria-label="Type of form">
+    <a href="{{ url_for('routes.request_work_order') }}"{% if active_tab == 'request' %} aria-current="page"{% endif %}>Quick request</a>
+    <a href="{{ url_for('routes.add_work_order') }}"{% if active_tab == 'full' %} aria-current="page"{% endif %}>Full work order</a>
+  </nav>
+  {% endif %}
+  <div class="ui-card-body">
+  {% if active_tab == 'full' and staff %}
+  <form method="POST" action="{{ url_for('routes.add_work_order') }}" enctype="multipart/form-data">
                             {{ full_form.hidden_tag() }}
-                            <div class="col-12 d-flex justify-content-end align-items-center sticky-top bg-white py-2 mb-4 border-bottom">
-                                <div class="d-flex gap-2 mt-3">
-                                    {{ full_form.submit(class="btn bg-gradient-main") }}
-                                    <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.work_orders') }}">Back</a>
-                                </div>
-                            </div>
+
                             {% with form = full_form %}{% include 'includes/work_order_fields.html' %}{% endwith %}
-                            <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Attachment</p>
-                            <hr class="mt-0 mb-3">
+                            <h2 class="ui-form-section">Attachment</h2>
                             <div class="row g-3">
                                 <div class="col-12 col-sm-6">
                                     {{ full_form.attachment.label(class="form-label") }}
                                     {{ full_form.attachment(class="form-control", accept="image/jpeg,image/png,application/pdf") }}
                                 </div>
                             </div>
-                        </form>
-                    </div>
-                    {% endif %}
 
-                </div>
-            </div>
-        </div>
+                    <div class="ui-form-bar">
+                                <div class="d-flex gap-2 mt-3">
+                                    {{ full_form.submit(class="btn btn-primary") }}
+                                    <a class="btn btn-outline-secondary" href="{{ url_for('routes.work_orders') }}">Back</a>
+                                </div>
+                            </div>
+                </form>
+  {% elif not request_form.facility_id.choices %}
+  <div class="ui-empty"><strong>No buildings are set up for your site yet</strong>Please contact the maintenance office.</div>
+  {% else %}
+  <form method="POST" action="{{ url_for('routes.request_work_order') }}" enctype="multipart/form-data" class="ui-stack">
+    {{ request_form.hidden_tag() }}
+    {% if about_asset %}<p class="ui-notice mb-0">About {{ about_asset.asset_tag }}, {{ about_asset.name }}</p>{% endif %}
+    <div{% if request_form.site_id.choices|length < 2 %} hidden{% endif %}>{{ req(request_form.site_id, 'request-site') }}{{ request_form.site_id(class="form-select", id="request-site") }}</div>
+    <div class="row g-3">
+      <div class="col-sm-6">{{ req(request_form.facility_id, 'request-facility') }}{{ request_form.facility_id(class="form-select", id="request-facility") }}</div>
+      <div class="col-sm-6">{{ request_form.room_id.label(for_='request-room') }}{{ request_form.room_id(class="form-select", id="request-room") }}</div>
     </div>
+    <div>{{ req(request_form.title) }}{{ request_form.title(class="form-control", placeholder="Classroom too hot, leaking sink, broken door latch") }}</div>
+    <div>{{ request_form.description.label() }}{{ request_form.description(class="form-control", rows=3, placeholder="Anything that helps us find and fix it") }}</div>
+    <div class="row g-3">
+      <div class="col-sm-6">{{ req(request_form.category_id) }}{{ request_form.category_id(class="form-select") }}</div>
+      <div class="col-sm-6">{{ req(request_form.priority_id) }}{{ request_form.priority_id(class="form-select") }}</div>
+    </div>
+    <div>{{ request_form.attachment.label() }}{{ request_form.attachment(class="form-control", accept="image/jpeg,image/png", capture="environment") }}</div>
+    <div class="ui-form-bar">{{ request_form.submit(class="btn btn-primary") }}<a class="btn btn-outline-secondary" href="{{ url_for('routes.work_orders') }}">Cancel</a></div>
+  </form>
+  {% endif %}
+  </div>
 </div>
-
+</div>
+{% if active_tab == 'request' %}
 <script nonce="{{ g.csp_nonce }}">
 (function () {
   var facilitySites = {{ facility_sites|tojson }};
@@ -143,6 +85,7 @@
         return facilitySites[opt.value] === siteId;
       });
       if (firstMatch) { facilitySelect.value = firstMatch.value; }
+      else { facilitySelect.selectedIndex = -1; }
     }
   }
 
@@ -173,5 +116,5 @@
   applyRoomFilter();
 })();
 </script>
-
+{% endif %}
 {% endblock %}

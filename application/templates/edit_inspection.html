@@ -3,69 +3,65 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main custom-title-card">
-                    <h2 class="text-white ps-3"><i class="material-symbols-rounded opacity-5">checklist</i> {{ inspection.template.name }}
-                        <span class="badge {% if inspection.status == 'Completed' %}bg-success{% else %}bg-warning{% endif %} ms-2">{{ inspection.status }}</span>
-                    </h2>
-                    <p class="text-white ps-3 mb-0">{{ inspection.target_label }} &mdash; due {{ inspection.due_date.strftime('%m-%d-%Y') }}</p>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>{{ inspection.template.name }}
+                        <span class="badge {% if inspection.status == 'Completed' %}bg-success{% else %}bg-warning{% endif %} ms-2">{{ inspection.status }}</span></h1>
+                    <p class="ui-page-sub">{{ inspection.target_label }} &mdash; due {{ inspection.due_date.strftime('%m-%d-%Y') }}</p>
                 </div>
-                <div class="card-body px-4 pb-4">
-                    <br>
+                <div class="ui-card ui-card-body">
                     <div class="row g-3 mb-4">
                         <div class="col-12 col-sm-4">
-                            <p class="text-xs text-uppercase text-muted mb-1">Inspector</p>
-                            <p class="text-sm mb-0">{{ inspection.inspector.get_full_name() if inspection.inspector else 'Unassigned' }}</p>
+                            <p class="ui-muted mb-1">Inspector</p>
+                            <p class="mb-0">{{ inspection.inspector.get_full_name() if inspection.inspector else 'Unassigned' }}</p>
                         </div>
                         <div class="col-12 col-sm-4">
-                            <p class="text-xs text-uppercase text-muted mb-1">Site</p>
-                            <p class="text-sm mb-0">{{ inspection.site.site_name }}</p>
+                            <p class="ui-muted mb-1">Site</p>
+                            <p class="mb-0">{{ inspection.site.site_name }}</p>
                         </div>
                         {% if inspection.status == 'Completed' %}
                         <div class="col-12 col-sm-4">
-                            <p class="text-xs text-uppercase text-muted mb-1">Completed</p>
-                            <p class="text-sm mb-0">{{ inspection.completed_at | localtime }}</p>
+                            <p class="ui-muted mb-1">Completed</p>
+                            <p class="mb-0">{{ inspection.completed_at | localtime }}</p>
                         </div>
                         {% endif %}
                     </div>
                     {% if inspection.notes %}
-                    <p class="text-sm"><strong>Notes:</strong> {{ inspection.notes }}</p>
+                    <p><strong>Notes:</strong> {{ inspection.notes }}</p>
                     {% endif %}
 
                     {% if inspection.status == 'Completed' %}
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-4">Results</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Results</h2>
                     <div class="table-responsive">
-                    <table class="table table-sm align-items-left mb-3">
+                    <table class="ui-table ui-cards-auto mb-3">
                         <thead><tr>
-                            <th class="text-uppercase text-xxs font-weight-bolder">Question</th>
-                            <th class="text-uppercase text-xxs font-weight-bolder">Result</th>
-                            <th class="text-uppercase text-xxs font-weight-bolder">Notes</th>
+                            <th>Question</th>
+                            <th>Result</th>
+                            <th>Notes</th>
                         </tr></thead>
                         <tbody>
                         {% for item in active_items %}
                         {% set result = results_by_item.get(item.id) %}
                         <tr>
-                            <td class="text-xs">{{ item.question }}</td>
+                            <td>{{ item.question }}</td>
                             <td>
                                 {% if result %}
                                 <span class="badge {% if result.result == 'Pass' %}bg-success{% elif result.result == 'Fail' %}bg-danger{% else %}bg-warning{% endif %}">{{ result.result }}</span>
                                 {% endif %}
                             </td>
-                            <td class="text-xs">{{ result.notes if result else '' }}</td>
+                            <td>{{ result.notes if result else '' }}</td>
                         </tr>
                         {% endfor %}
                         </tbody>
                     </table>
                     </div>
                     {% if inspection.generated_work_order %}
-                    <p class="text-sm">Work order generated: <a href="{{ url_for('routes.edit_work_order', work_order_id=inspection.generated_work_order.id) }}">{{ inspection.generated_work_order.wo_number }}</a></p>
+                    <p>Work order generated: <a href="{{ url_for('routes.edit_work_order', work_order_id=inspection.generated_work_order.id) }}">{{ inspection.generated_work_order.wo_number }}</a></p>
                     {% endif %}
 
                     {% if inspection.attachments %}
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-4">Photos</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Photos</h2>
                     <div class="d-flex flex-wrap gap-2">
                         {% for att in inspection.attachments %}
                         <a href="{{ url_for('routes.download_inspection_attachment', attachment_id=att.id) }}" class="d-block">
@@ -76,14 +72,13 @@
                     {% endif %}
 
                     {% else %}
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-4">Record Results</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Record results</h2>
                     {% if active_items %}
                     <form method="POST" action="{{ url_for('routes.record_inspection_results', inspection_id=inspection.id) }}" enctype="multipart/form-data" id="inspection-results-form">
                         {{ results_form.hidden_tag() }}
 
                         <button type="button" id="mark-inspection-complete" class="btn btn-lg btn-success w-100 mb-4">
-                            <i class="material-symbols-rounded">check_circle</i> Mark Complete (all good)
+                            <i class="material-symbols-rounded" aria-hidden="true">check_circle</i> Mark Complete (all good)
                         </button>
 
                         {% for entry in results_form.items.entries %}
@@ -97,7 +92,7 @@
                                 {% set subfield = radios[key] %}
                                 {{ subfield(class="result-radio") }}
                                 <label class="result-btn result-btn-{{ cls }}" for="{{ subfield.id }}">
-                                    <i class="material-symbols-rounded">{{ icon }}</i> {{ label }}
+                                    <i class="material-symbols-rounded" aria-hidden="true">{{ icon }}</i> {{ label }}
                                 </label>
                                 {% endfor %}
                             </div>
@@ -120,7 +115,7 @@
                         </div>
 
                         <div class="d-flex justify-content-end gap-2 mt-4">
-                            {{ results_form.submit(class="btn bg-gradient-main") }}
+                            {{ results_form.submit(class="btn btn-primary") }}
                         </div>
                     </form>
                     <script nonce="{{ g.csp_nonce }}">
@@ -133,12 +128,12 @@
                     });
                     </script>
                     {% else %}
-                    <p class="text-secondary text-sm">This template has no active checklist items.</p>
+                    <p class="ui-muted">This template has no active checklist items.</p>
                     {% endif %}
                     {% endif %}
 
                     <div class="d-flex justify-content-end mt-4">
-                        <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.inspections') }}">Back</a>
+                        <a class="btn btn-outline-secondary" href="{{ url_for('routes.inspections') }}">Back</a>
                     </div>
                 </div>
             </div>

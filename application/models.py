@@ -516,6 +516,10 @@ class MaintenancePlan(db.Model):
     frequency = db.Column(db.String(20), nullable=False)
     custom_interval_days = db.Column(db.Integer, nullable=True)  # required when frequency == 'Custom'
     start_date = db.Column(db.Date, nullable=True)  # seeds the first schedule's due date; defaults to "today" if unset
+    # Optional second trigger: also due every meter_interval on this kind of
+    # meter. Whichever comes first makes the work order and restarts both.
+    meter_kind = db.Column(db.String(20), nullable=True)
+    meter_interval = db.Column(db.Numeric(12, 1), nullable=True)
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False)
     priority_id = db.Column(db.Integer, db.ForeignKey('priority.id'), nullable=False)
     assigned_to_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
@@ -567,6 +571,7 @@ class MaintenanceSchedule(db.Model):
     maintenance_plan_id = db.Column(db.Integer, db.ForeignKey('maintenance_plan.id', ondelete='CASCADE'), nullable=False, index=True)
     asset_id = db.Column(db.Integer, db.ForeignKey('asset.id', ondelete='CASCADE'), nullable=False, index=True)
     next_due_date = db.Column(db.Date, nullable=False, index=True)
+    next_meter_value = db.Column(db.Numeric(12, 1), nullable=True)  # set from the first reading on
     last_generated_at = db.Column(db.DateTime, nullable=True)
     last_work_order_id = db.Column(db.Integer, db.ForeignKey('work_order.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
@@ -816,11 +821,16 @@ class WorkOrderMaterial(db.Model):
     quantity = db.Column(db.Numeric(10, 2), nullable=False, default=1)
     unit_cost = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     vendor_id = db.Column(db.Integer, db.ForeignKey('vendor.id'), nullable=True)
+    # Set when the material came out of stock; empty for free-text entries.
+    part_id = db.Column(db.Integer, db.ForeignKey('part.id', ondelete='SET NULL'), nullable=True, index=True)
+    stock_location_id = db.Column(db.Integer, db.ForeignKey('stock_location.id', ondelete='SET NULL'), nullable=True)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     created_by_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
 
     vendor = db.relationship('Vendor')
+    part = db.relationship('Part')
+    stock_location = db.relationship('StockLocation')
     created_by = db.relationship('User', foreign_keys=[created_by_id])
 
     @property
@@ -1020,7 +1030,7 @@ class SLARule(db.Model):
 
 
 NOTIFICATION_EVENTS = ('pm_due', 'pm_overdue', 'inspection_due', 'inspection_failed',
-                       'vendor_contract_expiring', 'asset_warranty_expiring', 'sla_warning', 'sla_breach')
+                       'vendor_contract_expiring', 'asset_warranty_expiring', 'sla_warning', 'sla_breach', 'low_stock')
 
 NOTIFICATION_EVENT_LABELS = {
     'pm_due': 'Preventive maintenance due today',
@@ -1031,6 +1041,7 @@ NOTIFICATION_EVENT_LABELS = {
     'asset_warranty_expiring': 'Asset warranty expiring/expired',
     'sla_warning': 'Work order approaching its SLA deadline',
     'sla_breach': 'Work order missed its SLA deadline',
+    'low_stock': 'Part at or below its minimum stock',
 }
 
 
@@ -1045,6 +1056,7 @@ class NotificationPreference(db.Model):
     asset_warranty_expiring = db.Column(db.Boolean, default=True, nullable=False)
     sla_warning = db.Column(db.Boolean, default=True, nullable=False)
     sla_breach = db.Column(db.Boolean, default=True, nullable=False)
+    low_stock = db.Column(db.Boolean, default=True, nullable=False, server_default=db.true())
     updated_at = db.Column(db.DateTime, onupdate=_utcnow, nullable=True)
 
     user = db.relationship('User', backref=db.backref('notification_preference', uselist=False))
@@ -1107,6 +1119,148 @@ class AuditLog(db.Model):
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False, index=True)
 
     user = db.relationship('User', foreign_keys=[user_id])
+
+
+# ---------------------------------------------------------------------------
+# Planning and daily work (calendar, my work, parts, scanning, meters)
+# ---------------------------------------------------------------------------
+
+CLOSURE_KINDS = ('Break', 'Holiday', 'Closure')
+
+
+class SchoolClosure(db.Model):
+    """Days without students, shown on the calendar so work can be planned
+    into empty buildings. No site means every site."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    name = db.Column(db.String(150), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default='Break')
+    start_date = db.Column(db.Date, nullable=False, index=True)
+    end_date = db.Column(db.Date, nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('site.id', ondelete='CASCADE'), nullable=True, index=True)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+    created_by_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+
+    site = db.relationship('Site')
+
+    __table_args__ = (db.CheckConstraint('end_date >= start_date', name='ck_school_closure_dates'),)
+
+
+class WorkTimer(db.Model):
+    """The job a person has running right now, at most one each. Stopping it
+    turns it into an ordinary WorkOrderLabor entry (application/timers.py)."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, unique=True)
+    work_order_id = db.Column(db.Integer, db.ForeignKey('work_order.id', ondelete='CASCADE'), nullable=False, index=True)
+    started_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+    user = db.relationship('User')
+    work_order = db.relationship('WorkOrder')
+
+
+class StockLocation(db.Model):
+    """Where parts are kept: a storeroom, a van. No site means shared by the
+    whole district."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    name = db.Column(db.String(100), nullable=False, unique=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('site.id', ondelete='SET NULL'), nullable=True, index=True)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+    site = db.relationship('Site')
+
+
+class Part(db.Model):
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    part_number = db.Column(db.String(50), nullable=False, unique=True)
+    name = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+    unit = db.Column(db.String(20), nullable=False, default='each')
+    unit_cost = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    vendor_id = db.Column(db.Integer, db.ForeignKey('vendor.id', ondelete='SET NULL'), nullable=True, index=True)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, onupdate=_utcnow, nullable=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+
+    vendor = db.relationship('Vendor')
+    stock = db.relationship('PartStock', backref='part', cascade='all, delete-orphan')
+
+
+class PartStock(db.Model):
+    """How many of one part one location has. Change `quantity` only through
+    application/stock.py, which writes the StockMovement beside it."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    part_id = db.Column(db.Integer, db.ForeignKey('part.id', ondelete='CASCADE'), nullable=False, index=True)
+    location_id = db.Column(db.Integer, db.ForeignKey('stock_location.id', ondelete='CASCADE'), nullable=False, index=True)
+    quantity = db.Column(db.Numeric(10, 2), nullable=False, default=0)
+    min_level = db.Column(db.Numeric(10, 2), nullable=False, default=0)  # 0 = do not warn
+
+    location = db.relationship('StockLocation')
+
+    __table_args__ = (
+        db.UniqueConstraint('part_id', 'location_id', name='uq_part_stock_part_location'),
+        db.CheckConstraint('quantity >= 0 AND min_level >= 0', name='ck_part_stock_not_negative'),
+    )
+
+    @property
+    def is_low(self):
+        return bool(self.min_level) and self.quantity <= self.min_level
+
+
+class StockMovement(db.Model):
+    """One row per change of stock, never edited: what changed, by how much,
+    what was left, why, and who did it."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    part_id = db.Column(db.Integer, db.ForeignKey('part.id', ondelete='CASCADE'), nullable=False, index=True)
+    location_id = db.Column(db.Integer, db.ForeignKey('stock_location.id', ondelete='CASCADE'), nullable=False, index=True)
+    change = db.Column(db.Numeric(10, 2), nullable=False)
+    balance = db.Column(db.Numeric(10, 2), nullable=False)
+    reason = db.Column(db.String(20), nullable=False)  # Received / Used / Returned / Counted / Moved
+    work_order_id = db.Column(db.Integer, db.ForeignKey('work_order.id', ondelete='SET NULL'), nullable=True, index=True)
+    note = db.Column(db.String(255), nullable=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False, index=True)
+
+    part = db.relationship('Part')
+    location = db.relationship('StockLocation')
+    work_order = db.relationship('WorkOrder')
+    user = db.relationship('User')
+
+
+METER_KINDS = {'Run hours': 'h', 'Mileage': 'mi', 'Cycles': 'cycles', 'Energy': 'kWh', 'Water': 'gal'}
+
+
+class AssetMeter(db.Model):
+    """Something on an asset that counts up. `value` and `read_at` repeat the
+    latest reading, so lists need no extra query."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('asset.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)  # a key of METER_KINDS
+    value = db.Column(db.Numeric(12, 1), nullable=True)
+    read_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+    asset = db.relationship('Asset', backref=db.backref('meters', cascade='all, delete-orphan', order_by='AssetMeter.kind'))
+    readings = db.relationship('MeterReading', backref='meter', cascade='all, delete-orphan',
+                               order_by='desc(MeterReading.id)')
+
+    __table_args__ = (db.UniqueConstraint('asset_id', 'kind', name='uq_asset_meter_kind'),)
+
+    @property
+    def unit(self):
+        return METER_KINDS.get(self.kind, '')
+
+
+class MeterReading(db.Model):
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    meter_id = db.Column(db.Integer, db.ForeignKey('asset_meter.id', ondelete='CASCADE'), nullable=False, index=True)
+    value = db.Column(db.Numeric(12, 1), nullable=False)
+    is_reset = db.Column(db.Boolean, nullable=False, default=False)  # the meter was replaced or started over
+    note = db.Column(db.String(255), nullable=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    read_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+    user = db.relationship('User')
 
 
 class ConditionHistoryImmutableError(Exception):

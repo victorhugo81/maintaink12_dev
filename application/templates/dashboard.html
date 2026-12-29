@@ -1,484 +1,268 @@
 {% extends 'base.html' %}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, due, day, assignee, stat, gauge_card, score_key %}
+{% set wo = data.wo %}{% set f = filters %}{% set today = data.today %}
+
+{% macro pct(v) %}{% if v is none %}&mdash;{% else %}{{ '%g'|format(v|float) }}%{% endif %}{% endmacro %}
+{% macro days(v) %}{% if v is none %}&mdash;{% else %}{{ v }} day{{ '' if v == 1 else 's' }}{% endif %}{% endmacro %}
+{% macro money(v) %}${{ '{:,.0f}'.format(v|float) }}{% endmacro %}
+
+{# The work order list, filtered to exactly what a number counts #}
+{% macro wo_url(status='open', due='', assigned='') %}
+{%- set args = {'status_filter': status} -%}
+{%- if due %}{% set _ = args.update(due_filter=due) %}{% endif -%}
+{%- if view == 'technician' %}{% set _ = args.update(assigned_filter='me') %}{% elif assigned %}{% set _ = args.update(assigned_filter=assigned) %}{% endif -%}
+{%- if f.site_id %}{% set _ = args.update(site_filter=f.site_id) %}{% endif -%}
+{{ url_for('routes.work_orders', **args) }}
+{%- endmacro %}
+
+{% macro chart(key, title, type='bar') %}
+{% set spec = data.charts.get(key) %}
+{% if spec and spec.datasets|map(attribute='data')|sum(start=[])|select|list %}
+<figure class="ui-card m-0"><figcaption class="ui-card-head"><h3>{{ title }}</h3></figcaption>
+  <div class="ui-chart"><canvas data-chart="{{ key }}" data-type="{{ type }}" role="img" aria-label="{{ title }}: {% for l in spec.labels %}{{ l }} {{ spec.datasets[0].data[loop.index0] or 0 }}{{ '' if loop.last else ', ' }}{% endfor %}"></canvas></div></figure>
+{% endif %}
+{% endmacro %}
+
+{% macro wo_table(rows, who=True) %}
+<table class="ui-table ui-cards" role="table">
+  <thead role="rowgroup"><tr role="row"><th scope="col">Work order</th><th scope="col">Priority</th><th scope="col">Status</th>{% if who %}<th scope="col">Assigned to</th>{% endif %}<th scope="col">Due</th></tr></thead>
+  <tbody role="rowgroup">{% for w in rows %}
+    <tr role="row" data-href="{{ url_for('routes.edit_work_order', work_order_id=w.id) }}">
+      <td role="cell" class="c-wide"><a class="ui-title" href="{{ url_for('routes.edit_work_order', work_order_id=w.id) }}">{{ w.title }}</a><span class="ui-sub">{{ w.wo_number }} · {{ w.facility.name if w.facility else w.site.site_name }}{% if w.room %}, room {{ w.room.room_number }}{% endif %}</span></td>
+      <td role="cell">{{ priority_tag(w.priority) }}</td><td role="cell">{{ status_pill(w.status) }}</td>
+      {% if who %}<td role="cell">{{ assignee(w) }}</td>{% endif %}
+      <td role="cell" class="c-end">{{ due(w.due_date, today, w.status not in ('Completed', 'Closed', 'Cancelled')) }}</td>
+    </tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
+
+{% macro due_pair(label, due_count, overdue_count, endpoint) %}
+<li><a class="ui-row" href="{{ url_for(endpoint) }}"><span>{{ label }}</span>{% if overdue_count %}<span class="ui-late">{{ overdue_count }} overdue</span>{% endif %}<span>{{ due_count }} due</span></a></li>
+{% endmacro %}
+
+{% macro period_head(title) %}
+<div class="ui-page-head">
+  <div><h2>{{ title }}</h2><p>{{ day(f.start, today) }} to {{ day(f.end, today) }}</p></div>
+  <form id="dashboard-filters" method="GET" action="{{ url_for('routes.index') }}" class="d-flex flex-wrap gap-2" data-untracked>
+    <input type="hidden" name="view" value="{{ view }}">
+    <span id="custom-range" class="d-flex flex-wrap gap-2 align-items-center"{% if f.preset != 'custom' %} hidden{% endif %}>
+      <input type="date" class="form-control w-auto" name="start" value="{{ f.start }}" aria-label="From"><input type="date" class="form-control w-auto" name="end" value="{{ f.end }}" aria-label="To">
+      <button class="btn btn-outline-secondary">Apply</button>
+    </span>
+    {% if options.facilities %}
+    <select class="form-select w-auto" name="facility_id" aria-label="Facility" data-autosubmit>
+      <option value="">All facilities</option>{% for fac in options.facilities %}<option value="{{ fac.id }}"{% if f.facility_id == fac.id %} selected{% endif %}>{{ fac.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% if options.technicians %}
+    <select class="form-select w-auto" name="technician_id" aria-label="Technician" data-autosubmit>
+      <option value="">All technicians</option>{% for t in options.technicians %}<option value="{{ t.id }}"{% if f.technician_id == t.id %} selected{% endif %}>{{ t.get_full_name() }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% if options.cycles %}
+    <select class="form-select w-auto" name="cycle_id" aria-label="Inspection cycle" data-autosubmit>
+      <option value="">Current audit</option>{% for c in options.cycles %}<option value="{{ c.id }}"{% if f.cycle_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select id="dashboard-period" class="form-select w-auto" name="preset" aria-label="Period">{% for p in presets %}<option value="{{ p }}"{% if f.preset == p %} selected{% endif %}>{{ preset_labels[p] }}</option>{% endfor %}</select>
+  </form>
+</div>
+{% endmacro %}
+
 {% block content %}
+<div class="ui-page-head">
+  <div>
+    <h1>{% if view == 'manager' %}Operations overview{% elif view == 'technician' %}My work{% else %}My requests{% endif %}</h1>
+    <p>Dashboard &mdash; {{ view_labels[view] }}</p>
+  </div>
+  <div class="ui-dashboard-actions">
+    {% if view == 'manager' %}
+      {% if wo.overdue %}
+      <a class="btn btn-primary" href="{{ wo_url(due='overdue') }}">Review overdue</a>
+      {% else %}
+      <a class="btn btn-primary" href="{{ url_for('routes.add_work_order') }}">{{ icon('add') }}New work order</a>
+      {% endif %}
+    {% endif %}
+    {% if options.sites %}
+    <select class="form-select w-auto" name="site_id" form="dashboard-filters" aria-label="Site" data-autosubmit>
+      <option value="">All sites</option>{% for s in options.sites %}<option value="{{ s.id }}"{% if f.site_id == s.id %} selected{% endif %}>{{ s.site_name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+  </div>
+</div>
 
-{% macro kpi_card(label, value, icon, href=None, tone='', cols='col-xl-3 col-md-4 col-sm-6') %}
-<div class="{{ cols }} mb-4">
-  {% if href %}<a href="{{ href }}">{% endif %}
-  <div class="small-cards-dashboard card">
-    <div class="card-header p-2 ps-3">
-      <div class="d-flex justify-content-between">
-        <div>
-          <p class="text-sm mb-0 text-capitalize">{{ label }}</p>
-          <h4 class="mb-0 {{ tone }}">{% if value is none %}&mdash;{% else %}{{ value }}{% endif %}</h4>
-        </div>
-        <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">{{ icon }}</i></div>
+{% if view == 'manager' %}
+{% set m = data.maintenance %}{% set fac = data.facility %}{% set cost = data.cost %}{% set prog = data.progress %}
+<section aria-label="Needs attention" class="ui-stats">
+  {{ stat('Overdue', wo.overdue, wo_url(due='overdue'), 'alert' if wo.overdue else '') }}
+  {{ stat('Due today', wo.due_today, wo_url(due='today')) }}
+  {{ stat('Unassigned', wo.unassigned, wo_url(assigned='unassigned')) }}
+  {{ stat('Waiting', wo.waiting, wo_url('pending')) }}
+  {{ stat('All open', wo.total_open, wo_url()) }}
+</section>
+
+<div class="ui-cols">
+  <section class="ui-card" aria-labelledby="next-h">
+    <div class="ui-card-head"><h2 id="next-h">Next to work on</h2><a href="{{ wo_url() }}">View all {{ wo.total_open }}</a></div>
+    {% if data.next_up %}{{ wo_table(data.next_up) }}{% else %}<div class="ui-empty"><strong>No open work orders</strong>New requests will show up here.</div>{% endif %}
+  </section>
+  <div class="ui-stack">
+    <section class="ui-card" id="insights" aria-labelledby="ins-h">
+      <div class="ui-card-head"><h2 id="ins-h">Worth knowing</h2></div>
+      <div class="py-2">
+        {% for i in data.insights[:3] %}<p class="ui-insight ui-insight-{{ i.level }}">{{ icon({'danger': 'error', 'warning': 'warning'}.get(i.level, 'info')) }}<span>{{ i.text }}{% if i.action %}
+          {% if i.action == 'overdue' %}<a class="ui-insight-action" href="{{ wo_url(due='overdue') }}">Review overdue</a>
+          {% elif i.action == 'unassigned' %}<a class="ui-insight-action" href="{{ wo_url(assigned='unassigned') }}">Assign work</a>
+          {% elif i.action == 'sla' %}<a class="ui-insight-action" href="#sla">Review targets</a>
+          {% elif i.action == 'recurring' %}<a class="ui-insight-action" href="#recurring">Review recurring issues</a>
+          {% elif i.action == 'assets' %}<a class="ui-insight-action" href="{{ url_for('routes.assets', site_filter=f.site_id) }}">Review assets</a>{% endif %}
+        {% endif %}</span></p>
+        {% else %}<p class="ui-insight">{{ icon('check_circle') }}<span>Nothing unusual {{ f.period_label }}.</span></p>{% endfor %}
       </div>
-    </div>
-  </div>
-  {% if href %}</a>{% endif %}
-</div>
-{% endmacro %}
-
-{% macro chart_box(key, title, subtitle, type='bar', cols='col-lg-4 col-md-6') %}
-<div class="tall-card-box {{ cols }} mb-4">
-  <div class="tall-card card">
-    <div class="card-dashboard-box">
-      <h6 class="mb-0">{{ title }}</h6>
-      <p class="text-sm">{{ subtitle }}</p>
-      <div class="pe-2"><div class="chart"><canvas data-chart="{{ key }}" data-type="{{ type }}" class="chart-canvas" height="190"></canvas></div></div>
-    </div>
+    </section>
+    <section class="ui-card" aria-labelledby="up-h">
+      <div class="ui-card-head"><h2 id="up-h">Planned work</h2></div>
+      <ul class="ui-list">
+        {{ due_pair('Preventive maintenance', m.pm_due, m.pm_overdue, 'routes.pm_dashboard') }}
+        {{ due_pair('Inspections', m.inspections_due, m.inspections_overdue, 'routes.inspection_dashboard') }}
+        <li><a class="ui-row" href="{{ url_for('routes.projects') }}"><span>Active projects</span><span>{{ project_metrics.active }}</span></a></li>
+      </ul>
+      {% if not data.cycle and current_user.is_admin %}
+      <p class="ui-row ui-muted border-top"><span>No facilities audit is running. <a href="{{ url_for('routes.add_inspection_cycle') }}">Start one</a></span></p>
+      {% endif %}
+    </section>
   </div>
 </div>
-{% endmacro %}
 
-{% macro gauge_card(key, title, description, value, detail) %}
-<div class="col-lg-4 col-md-6 mb-3">
-  <section class="dashboard-gauge-card" aria-labelledby="{{ key }}-title">
-    <div class="dashboard-gauge-copy">
-      <h3 id="{{ key }}-title">{{ title }}</h3>
-      <p>{{ description }}</p>
-    </div>
-    <div class="dashboard-gauge-visual">
-      <canvas data-chart="{{ key }}" data-type="gauge" role="img"
-              aria-label="{{ title }}: {{ value if value is not none else 'not available' }}{% if value is not none %}%{% endif %}. {{ detail }}"></canvas>
-    </div>
-    <p class="dashboard-gauge-detail">{{ detail }}</p>
+<section class="ui-section" aria-labelledby="scores-h">
+  <div class="ui-page-head"><h2 id="scores-h">District health</h2>{{ score_key() }}</div>
+  <div class="ui-gauges">
+    {{ gauge_card('Site health' if f.site_id else 'Average site health', data.avg_site_health, href=url_for('routes.site_details', site_id=f.site_id) if f.site_id else none, hint=(data.site_gauge_total ~ ' site' ~ ('' if data.site_gauge_total == 1 else 's')) if not f.site_id else 'This month') }}
+    {{ gauge_card('Asset condition', fac.avg_condition, href=url_for('routes.assets', site_filter=f.site_id), hint=fac.assets_poor_critical ~ ' poor or critical') }}
+    {{ gauge_card('Open work not overdue', project_metrics.work_order_health_pct, 'percent', wo_url()|trim, wo.overdue ~ ' of ' ~ wo.total_open ~ ' overdue') }}
+    {% if data.cycle %}
+    {{ gauge_card('Facilities audit', prog.district.pct, 'percent', url_for('routes.inspection_dashboard'), prog.district.rooms_inspected ~ ' of ' ~ prog.district.rooms_total ~ ' rooms, ' ~ prog.district.issues_open ~ ' open issues') }}
+    {% else %}
+    {{ gauge_card('Project tasks done', project_metrics.task_completion_pct, 'percent', url_for('routes.projects'), project_metrics.active ~ ' active project' ~ ('' if project_metrics.active == 1 else 's')) }}
+    {% endif %}
+  </div>
+  {% if data.site_gauges and not f.site_id %}
+  <div class="ui-page-head mt-4"><div><h3>Health by site</h3><p>This month. {% if data.site_gauge_total > data.site_gauges|length %}The {{ data.site_gauges|length }} lowest of {{ data.site_gauge_total }} sites.{% else %}Lowest first.{% endif %} Select a site for details.</p></div></div>
+  <div class="ui-gauges">{% for score, name, sid in data.site_gauges %}{{ gauge_card(name, score, href=url_for('routes.site_details', site_id=sid)) }}{% endfor %}</div>
+  {% endif %}
+</section>
+
+<section class="ui-section" aria-label="Trends">
+  {{ period_head('Trends') }}
+  <div class="ui-stats">
+    {{ stat('Opened', wo.created_in_period) }}
+    {{ stat('Completed', wo.completed) }}
+    {{ stat('Average time to finish', days(wo.avg_resolution_days)) }}
+    {{ stat('Finished on time', pct(wo.sla_compliance)) }}
+    {{ stat('Maintenance cost', money(cost.actual_total), url_for('routes.cost_rollups')) }}
+  </div>
+  <div class="ui-charts">
+    {{ chart('by_category', 'Most common problems') }}
+    {{ chart('by_facility', 'Work orders by building') }}
+    {{ chart('by_priority', 'Work orders by priority') }}
+  </div>
+</section>
+
+<section class="ui-section" aria-label="More detail">
+  <details class="ui-card ui-fold">
+    <summary><h2>More charts</h2><span class="ui-hide-phone">Status, technicians, months, cost, asset condition</span>{{ icon('expand_more', 'ui-chevron') }}</summary>
+    <div class="ui-card-body"><div class="ui-charts mt-0">
+      {{ chart('by_status', 'Work orders by status') }}{{ chart('by_technician', 'Work orders by technician') }}{{ chart('by_month', 'Work orders by month') }}
+      {{ chart('cost_over_time', 'Cost by month', 'line') }}{{ chart('trends', 'Response & Completion time in days', 'line') }}
+      {{ chart('pm_vs_corrective', 'Preventive and corrective work', 'doughnut') }}{{ chart('condition_distribution', 'Asset condition', 'doughnut') }}
+    </div></div>
+  </details>
+  <details class="ui-card ui-fold">
+    <summary><h2>All measures</h2><span class="ui-hide-phone">Response &amp; Completion, assets, labor, cost</span>{{ icon('expand_more', 'ui-chevron') }}</summary>
+    <div class="ui-card-body"><dl class="ui-facts">
+      {% for label, value in [
+        ('Emergency / critical', wo.emergency ~ ' / ' ~ wo.critical), ('In progress', wo.in_progress), ('Awaiting approval', wo.waiting_approval),
+        ('Backlog (open > 30 days)', wo.backlog), ('Completion rate', pct(wo.completion_rate)), ('Average response', days(wo.avg_response_days)),
+        ('Repeat work', pct(wo.repeat_work_pct)), ('Preventive work', pct(m.preventive_pct)), ('Labor hours', m.labor_hours),
+        ('Estimated cost', money(cost.estimated_total)), ('Cost per work order', money(cost.cost_per_work_order)), ('Labor / material / vendor', money(cost.labor_cost) ~ ' / ' ~ money(cost.material_cost) ~ ' / ' ~ money(cost.vendor_cost)),
+        ('Facilities / rooms / assets', fac.total_facilities ~ ' / ' ~ fac.total_rooms ~ ' / ' ~ fac.total_assets), ('Assets poor or critical', fac.assets_poor_critical),
+        ('Assets past expected life', fac.assets_past_expected_life), ('Assets needing attention', fac.assets_requiring_attention),
+        ('Projects', project_metrics.total), ('On-track score', pct(project_metrics.district_health_pct))] %}
+      <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    </dl>
+    <p class="ui-muted mt-3">The on-track score averages audit completion, project task completion and the share of open work that is not overdue, using {{ project_metrics.health_component_count }} of 3 available now.</p></div>
+  </details>
+  <details class="ui-card ui-fold" id="sla">
+    <summary><h2>Response targets</h2><span>{% if data.sla.available %}{{ data.sla.breach_count }} missed, {{ data.sla.warning_count }} at risk{% else %}Not set up{% endif %}</span>{{ icon('expand_more', 'ui-chevron') }}</summary>
+    {% if data.sla.breaches or data.sla.warnings %}<ul class="ui-list">
+      {% for x in data.sla.breaches %}<li><a class="ui-row" href="{{ url_for('routes.edit_work_order', work_order_id=x.work_order.id) }}"><span>{{ x.work_order.title }}<span class="ui-sub">{{ x.work_order.wo_number }}, {{ x.metric }} by {{ x.due_at | localtime('%b %-d, %-I:%M %p') }}</span></span><span class="ui-late">Missed</span></a></li>{% endfor %}
+      {% for x in data.sla.warnings %}<li><a class="ui-row" href="{{ url_for('routes.edit_work_order', work_order_id=x.work_order.id) }}"><span>{{ x.work_order.title }}<span class="ui-sub">{{ x.work_order.wo_number }}, {{ x.metric }} by {{ x.due_at | localtime('%b %-d, %-I:%M %p') }}</span></span><span>At risk</span></a></li>{% endfor %}
+    </ul>
+    {% elif data.sla.available %}<p class="ui-card-body">Every target is being met.</p>
+    {% else %}<p class="ui-card-body">Set how quickly each priority should be handled to track it here.{% if current_user.is_admin %} <a href="{{ url_for('routes.sla_rules') }}">Set targets</a>{% endif %}</p>{% endif %}
+  </details>
+  <details class="ui-card ui-fold" id="recurring">
+    <summary><h2>Recurring issues</h2><span>{{ data.recurring|length }} {{ f.period_label }}</span>{{ icon('expand_more', 'ui-chevron') }}</summary>
+    {% if data.recurring %}<ul class="ui-list">{% for g in data.recurring %}<li class="ui-row"><span><strong>{{ g.label }}</strong><span class="ui-sub">{% for wid, number, title in g.work_orders[:8] %}<a href="{{ url_for('routes.edit_work_order', work_order_id=wid) }}" title="{{ title }}">{{ number }}</a>{{ '' if loop.last else ', ' }}{% endfor %}{% if g.work_orders|length > 8 %} and more{% endif %}</span></span><span>{{ g.count }} times</span></li>{% endfor %}</ul>
+    {% else %}<p class="ui-card-body">No problem came up three or more times in the same place.</p>{% endif %}
+  </details>
+  {% if fac.open_issues_by_facility %}
+  <details class="ui-card ui-fold" id="open-by-facility">
+    <summary><h2>Open work by building</h2>{{ icon('expand_more', 'ui-chevron') }}</summary>
+    <ul class="ui-list">{% for name, count in fac.open_issues_by_facility %}<li class="ui-row"><span>{{ name }}</span><strong>{{ count }}</strong></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+
+{% elif view == 'technician' %}
+{% set m = data.maintenance %}
+<section aria-label="My open work" class="ui-stats">
+  {{ stat('Overdue', wo.overdue, wo_url(due='overdue'), 'alert' if wo.overdue else '') }}
+  {{ stat('Due today', wo.due_today, wo_url(due='today')) }}
+  {{ stat('In progress', wo.in_progress, wo_url('In Progress')) }}
+  {{ stat('Waiting', wo.waiting, wo_url('pending')) }}
+  {{ stat('All open', wo.total_open, wo_url()) }}
+</section>
+<div class="ui-cols">
+  <section class="ui-card" id="my-work" aria-labelledby="mine-h">
+    <div class="ui-card-head"><h2 id="mine-h">My open work orders</h2><a href="{{ wo_url() }}">View all</a></div>
+    {% if data.my_work_orders %}{{ wo_table(data.my_work_orders, who=False) }}{% else %}<div class="ui-empty"><strong>You're all caught up</strong>Nothing open is assigned to you.<br><a class="btn btn-outline-secondary" href="{{ url_for('routes.work_orders', status_filter='open', assigned_filter='unassigned') }}">See unassigned work</a></div>{% endif %}
+  </section>
+  <section class="ui-card" aria-labelledby="up-h">
+    <div class="ui-card-head"><h2 id="up-h">Planned at {{ current_user.site.site_name }}</h2></div>
+    <ul class="ui-list">{{ due_pair('Preventive maintenance', m.pm_due, m.pm_overdue, 'routes.pm_dashboard') }}{{ due_pair('Inspections', m.inspections_due, m.inspections_overdue, 'routes.inspection_dashboard') }}</ul>
   </section>
 </div>
-{% endmacro %}
+<section class="ui-section">
+  {{ period_head('My numbers') }}
+  <div class="ui-stats">{{ stat('Assigned to me', wo.created_in_period) }}{{ stat('Completed', wo.completed) }}{{ stat('Average time to finish', days(wo.avg_resolution_days)) }}{{ stat('Finished on time', pct(wo.sla_compliance)) }}</div>
+  <div class="ui-charts">{{ chart('by_status', 'By status') }}{{ chart('by_priority', 'By priority') }}{{ chart('by_month', 'By month') }}</div>
+</section>
 
-{% macro pct(value) %}{% if value is none %}&mdash;{% else %}{{ value }}%{% endif %}{% endmacro %}
-{% macro days(value) %}{% if value is none %}&mdash;{% else %}{{ value }} d{% endif %}{% endmacro %}
-{% macro money(value) %}${{ '{:,.2f}'.format(value|float) }}{% endmacro %}
-
-{% set wo = data.wo %}
-{% set f = filters %}
-
-<div class="row">
-  <div class="col-12">
-    <div class="main-card-box card my-4 dashboard-shell dashboard-shell-{{ view }}">
-      <div class="dashboard-page-header">
-        <div>
-          <p class="dashboard-eyebrow mb-1">Dashboard &mdash; {{ view_labels[view] }}</p>
-          <h1 class="dashboard-page-title mb-1">Operations overview</h1>
-          <p class="dashboard-page-subtitle mb-0">
-            {% if view == 'manager' %}Your district operations at a glance.{% elif view == 'technician' %}Your assigned work and upcoming deadlines.{% else %}Track your requests and their progress.{% endif %}
-          </p>
-        </div>
-        <div class="dashboard-header-actions">
-          <a class="btn btn-outline-secondary mb-0" href="{{ url_for('routes.work_orders') }}">View work orders</a>
-          <a class="btn btn-primary mb-0" href="{{ url_for('routes.request_work_order') }}"><i class="material-symbols-rounded align-middle me-1" aria-hidden="true">add</i>New work order</a>
-        </div>
-      </div>
-      <div class="card-body dashboard-content">
-
-        <!-- Filters: one GET form, every widget below uses the same filter dict -->
-        <form id="dashboard-filters" method="GET" action="{{ url_for('routes.mo_dashboard') }}" class="filter-container dashboard-filters mb-4">
-          <input type="hidden" name="view" value="{{ view }}">
-          <div class="row g-2">
-            <div class="col-md-2 col-6">
-              <label class="filter-labels text-sm mb-0" for="dashboard-period">Period</label>
-              <select id="dashboard-period" class="form-select-box form-select" name="preset">
-                {% for p in presets %}<option value="{{ p }}" {% if f.preset == p %}selected{% endif %}>{{ preset_labels[p] }}</option>{% endfor %}
-              </select>
-            </div>
-            {% if options.cycles is defined %}
-            <div class="col-md-3 col-6">
-              <label class="filter-labels text-sm mb-0" for="dashboard-cycle">Inspection Cycle</label>
-              <select id="dashboard-cycle" class="form-select-box form-select" name="cycle_id" data-autosubmit>
-                <option value="">Current / Active Cycle</option>
-                {% for c in options.cycles %}<option value="{{ c.id }}" {% if f.cycle_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-              </select>
-            </div>
-            {% endif %}
-            <div class="col-md-4 col-12" id="custom-range" {% if f.preset != 'custom' %}hidden{% endif %}>
-              <label class="filter-labels text-sm mb-0">Custom range</label>
-              <div class="input-group input-group-sm">
-                <input type="date" class="form-control" name="start" value="{{ f.start }}">
-                <span class="input-group-text">to</span>
-                <input type="date" class="form-control" name="end" value="{{ f.end }}">
-                <button class="btn btn-sm btn-outline-secondary mb-0" type="submit">Apply</button>
-              </div>
-            </div>
-            {% if options.sites %}
-            <div class="col-md-2 col-6">
-              <label class="filter-labels text-sm mb-0" for="dashboard-site">Site</label>
-              <select id="dashboard-site" class="form-select-box form-select" name="site_id" data-autosubmit>
-                <option value="">All Sites</option>
-                {% for s in options.sites %}<option value="{{ s.id }}" {% if f.site_id == s.id %}selected{% endif %}>{{ s.site_name }}</option>{% endfor %}
-              </select>
-            </div>
-            {% endif %}
-          </div>
-          <p class="text-xs text-secondary mt-2 mb-0">Date range: {{ f.start.strftime('%b %d, %Y') }} &ndash; {{ f.end.strftime('%b %d, %Y') }}. Headline workload counts show current open work; completion and charts use this period.</p>
-        </form>
-
-        {# ============================ EXECUTIVE / MANAGER ============================ #}
-        {% if view == 'manager' %}
-        {% set fac = data.facility %}{% set m = data.maintenance %}{% set cost = data.cost %}
-        {% set prog = data.progress %}{% set cyc = data.cycle %}{% set ih = data.issue_health %}
-
-        <div class="dashboard-section-heading-row">
-          <div>
-            <h2 class="dashboard-section-heading mb-1">Operational overview</h2>
-            <p class="dashboard-section-subtitle mb-0">District-wide workload and project health</p>
-          </div>
-          <span class="dashboard-period-chip"><i class="material-symbols-rounded" aria-hidden="true">calendar_today</i>{{ f.start.strftime('%b %d') }} – {{ f.end.strftime('%b %d, %Y') }}</span>
-        </div>
-        <div class="row dashboard-snapshot mb-3">
-          {{ kpi_card('Total Projects', project_metrics.total, 'construction', url_for('routes.projects', status_filter='all'), '', 'col-xl-2 col-md-4 col-sm-6') }}
-          {{ kpi_card('Active Projects', project_metrics.active, 'engineering', url_for('routes.projects'), '', 'col-xl-2 col-md-4 col-sm-6') }}
-          {{ kpi_card('Open Work Orders', wo.total_open, 'build', url_for('routes.work_orders'), '', 'col-xl-2 col-md-4 col-sm-6') }}
-          {{ kpi_card('Overdue Work Orders', wo.overdue, 'alarm', url_for('routes.work_orders', status_filter='open'), 'text-danger' if wo.overdue else '', 'col-xl-2 col-md-4 col-sm-6') }}
-          {{ kpi_card('Completed in Period', wo.completed, 'task_alt', None, '', 'col-xl-2 col-md-4 col-sm-6') }}
-          {{ kpi_card('Awaiting Approval', wo.waiting_approval, 'hourglass_top', url_for('routes.work_orders', status_filter='Waiting for Approval'), '', 'col-xl-2 col-md-4 col-sm-6') }}
-        </div>
-        <div class="dashboard-gauge-section mb-4">
-          <div class="dashboard-section-heading-row">
-            <div>
-              <h2 class="dashboard-section-heading mb-1">District health</h2>
-              <p class="dashboard-section-subtitle mb-0">A current-state view of audit, project, and work-order health</p>
-            </div>
-          </div>
-          <div class="row dashboard-gauge-grid">
-            {% set audit_detail = (prog.district.pct|string ~ '% complete · ' ~ prog.district.rooms_inspected ~ ' of ' ~ prog.district.rooms_total ~ ' rooms') if prog.district.pct is not none else 'No active audit data' %}
-            {% set project_detail = (project_metrics.task_completion_pct|string ~ '% average · ' ~ project_metrics.active_task_count ~ ' tasks across active projects') if project_metrics.task_completion_pct is not none else 'No tasks in active projects' %}
-            {% set work_order_detail = (project_metrics.work_order_health_pct|string ~ '% on time · ' ~ wo.overdue ~ ' overdue of ' ~ wo.total_open ~ ' open') if project_metrics.work_order_health_pct is not none else 'No open work orders' %}
-            {% set health_detail = (project_metrics.health_component_count ~ ' of 3 health measures available') if project_metrics.district_health_pct is not none else 'No health data available' %}
-            {{ gauge_card('district_health_gauge', 'Overall district health', 'Equal-weight score across available measures', project_metrics.district_health_pct, health_detail) }}
-            {{ gauge_card('audit_completion_gauge', 'Facilities audit completion', 'Completed room inspections in the selected cycle', prog.district.pct, audit_detail) }}
-            {{ gauge_card('project_progress_gauge', 'Active project progress', 'Average task completion across active projects', project_metrics.task_completion_pct, project_detail) }}
-          </div>
-          <p class="dashboard-gauge-method mb-0">
-            Overall health averages audit completion, active-project task completion, and the share of open work orders not overdue. Measures without data are excluded.
-            {% if project_metrics.work_order_health_pct is not none %}Current work-order health: {{ project_metrics.work_order_health_pct }}% on time.{% endif %}
-          </p>
-        </div>
-        <div class="dashboard-signal-strip" role="status">
-          <span class="dashboard-signal-icon"><i class="material-symbols-rounded" aria-hidden="true">{% if wo.overdue or wo.critical or (data.sla.available and data.sla.breach_count) %}priority_high{% else %}check_circle{% endif %}</i></span>
-          <div>
-            <strong>{% if wo.overdue or wo.critical or (data.sla.available and data.sla.breach_count) %}Needs attention{% else %}Operations are on track{% endif %}</strong>
-            <span>
-              {% if wo.overdue %}{{ wo.overdue }} overdue work order{{ '' if wo.overdue == 1 else 's' }}{% else %}No overdue work orders{% endif %}
-              {% if wo.critical %} · {{ wo.critical }} critical{% endif %}
-              {% if data.sla.available and data.sla.breach_count %} · {{ data.sla.breach_count }} SLA breach{{ '' if data.sla.breach_count == 1 else 'es' }}{% endif %}
-              {% if wo.waiting_approval %} · {{ wo.waiting_approval }} awaiting approval{% endif %}
-            </span>
-          </div>
-          <a href="{{ url_for('routes.work_orders', status_filter='open') }}">Review work orders <i class="material-symbols-rounded" aria-hidden="true">arrow_forward</i></a>
-        </div>
-        {% if not cyc %}
-        <p class="alert alert-info text-sm mt-3 mb-3" role="status">No inspection cycle is active. <a href="{{ url_for('routes.add_inspection_cycle') }}">Create an inspection cycle</a> to start tracking facility audit progress.</p>
-        {% endif %}
-
-        <h2 class="dashboard-section-heading mt-4 mb-1">Facilities audit</h2>
-        <p class="dashboard-section-subtitle mb-2">{% if cyc %}{{ cyc.name }}{% else %}District completion and issue status{% endif %}</p>
-        <div class="row dashboard-audit-kpis mb-2">
-          {{ kpi_card('Schools Completed', prog.completed_count, 'verified', url_for('routes.facilities')) }}
-          {{ kpi_card('Schools In Progress', prog.in_progress_count, 'autorenew') }}
-          {{ kpi_card('Schools Not Started', prog.not_started_count, 'radio_button_unchecked') }}
-          {{ kpi_card('Open Audit Issues', prog.district.issues_open, 'report', None, 'text-warning' if prog.district.issues_open else '') }}
-          {{ kpi_card('Critical Audit Issues', prog.district.critical_count, 'emergency', None, 'text-danger' if prog.district.critical_count else '') }}
-        </div>
-
-        <div class="card dashboard-insights mb-4" id="insights">
-          <div class="card-header d-flex justify-content-between align-items-center gap-2">
-            <div>
-              <h2 class="dashboard-panel-title mb-1"><i class="material-symbols-rounded" aria-hidden="true">lightbulb</i> Operational insights</h2>
-              <p class="dashboard-section-subtitle mb-0">Highlights for {{ f.period_label }}</p>
-            </div>
-            <span class="dashboard-live-label"><span></span> Live</span>
-          </div>
-          <div class="card-body px-4 py-3">
-            {% for i in data.insights[:4] %}
-            <div class="dashboard-insight dashboard-insight-{{ i.level }}">
-              <i class="material-symbols-rounded" aria-hidden="true">{% if i.level == 'danger' %}error{% elif i.level == 'warning' %}warning{% else %}info{% endif %}</i>
-              <p class="mb-0">{{ i.text }}</p>
-            </div>
-            {% else %}
-            <div class="dashboard-insight dashboard-insight-info">
-              <i class="material-symbols-rounded" aria-hidden="true">check_circle</i>
-              <p class="mb-0">No notable operational exceptions for this period.</p>
-            </div>
-            {% endfor %}
-          </div>
-        </div>
-
-        <div class="dashboard-section-heading-row">
-          <div>
-            <h2 class="dashboard-section-heading mb-1">Work order analytics</h2>
-            <p class="dashboard-section-subtitle mb-0">Volume, urgency, and where work is happening</p>
-          </div>
-          <a href="{{ url_for('routes.reports_index') }}" class="dashboard-text-link">All reports <i class="material-symbols-rounded" aria-hidden="true">arrow_forward</i></a>
-        </div>
-        <div class="row dashboard-charts">
-          {{ chart_box('by_status', 'Work orders by status', 'Opened ' ~ f.period_label, 'bar', 'col-xl-4 col-md-6') }}
-          {{ chart_box('by_priority', 'Work orders by priority', 'Opened ' ~ f.period_label, 'bar', 'col-xl-4 col-md-6') }}
-          {{ chart_box('by_facility', 'Work orders by facility', 'Top 10 · ' ~ f.period_label, 'bar', 'col-xl-4 col-md-6') }}
-        </div>
-        <details class="dashboard-analysis mb-4">
-          <summary>Explore more analytics <span>Categories, workload, trends, and cost</span></summary>
-          <div class="row dashboard-charts mt-3">
-            {{ chart_box('by_category', 'By category', 'Opened ' ~ f.period_label) }}
-            {{ chart_box('by_technician', 'Technician workload', 'Assigned, opened ' ~ f.period_label) }}
-            {{ chart_box('by_month', 'Monthly work orders', 'Opened per month') }}
-            {{ chart_box('cost_over_time', 'Cost over time', 'Actual cost by month', 'line') }}
-            {{ chart_box('trends', 'Response & Completion Trends', 'Average days, by month opened', 'line') }}
-            {{ chart_box('pm_vs_corrective', 'Preventive vs corrective', 'By work order source', 'doughnut') }}
-            {{ chart_box('condition_distribution', 'Asset condition', 'Current active assets', 'doughnut') }}
-          </div>
-        </details>
-        <details class="dashboard-analysis dashboard-performance mb-4">
-          <summary>More performance metrics <span>Work order, maintenance, and cost measures</span></summary>
-          <div class="row mt-3">
-            {{ kpi_card('Unassigned Work Orders', wo.unassigned, 'person_off', url_for('routes.work_orders', assigned_filter='unassigned')) }}
-            {{ kpi_card('Emergency / Critical', wo.emergency ~ ' / ' ~ wo.critical, 'emergency', None, 'text-danger' if (wo.emergency or wo.critical) else '') }}
-            {{ kpi_card('In Progress', wo.in_progress, 'progress_activity', url_for('routes.work_orders', status_filter='In Progress')) }}
-            {{ kpi_card('Waiting', wo.waiting, 'hourglass_top') }}
-            {{ kpi_card('Backlog (open > 30 days)', wo.backlog, 'inventory') }}
-            {{ kpi_card('Completion Rate', pct(wo.completion_rate), 'percent') }}
-            {{ kpi_card('SLA Compliance', pct(wo.sla_compliance), 'verified') }}
-            {{ kpi_card('Avg Response / Resolution', days(wo.avg_response_days) ~ ' / ' ~ days(wo.avg_resolution_days), 'schedule') }}
-            {{ kpi_card('Repeat Work', pct(wo.repeat_work_pct), 'repeat') }}
-            {{ kpi_card('Labor Hours', m.labor_hours, 'engineering') }}
-            {{ kpi_card('Facilities / Rooms / Assets', fac.total_facilities ~ ' / ' ~ fac.total_rooms ~ ' / ' ~ fac.total_assets, 'domain', url_for('routes.facilities')) }}
-            {{ kpi_card('Assets Poor / Critical', fac.assets_poor_critical, 'warning', url_for('routes.capital_replacement'), 'text-danger' if fac.assets_poor_critical else '') }}
-            {{ kpi_card('Assets Past Expected Life', fac.assets_past_expected_life, 'history') }}
-            {{ kpi_card('PM Due / Overdue', m.pm_due ~ ' / ' ~ m.pm_overdue, 'event_repeat', url_for('routes.pm_dashboard'), 'text-danger' if m.pm_overdue else '') }}
-            {{ kpi_card('Inspections Due / Overdue', m.inspections_due ~ ' / ' ~ m.inspections_overdue, 'checklist', url_for('routes.inspection_dashboard'), 'text-danger' if m.inspections_overdue else '') }}
-            {{ kpi_card('Maintenance Cost', money(cost.actual_total), 'payments', url_for('routes.cost_rollups')) }}
-            {{ kpi_card('Estimated Cost', money(cost.estimated_total), 'balance') }}
-            {{ kpi_card('Preventive Work', pct(m.preventive_pct), 'autorenew') }}
-            {{ kpi_card('Assets Requiring Attention', fac.assets_requiring_attention, 'priority_high') }}
-            {{ kpi_card('Cost per Work Order', money(cost.cost_per_work_order), 'receipt_long') }}
-            {{ kpi_card('Labor / Material / Vendor', money(cost.labor_cost) ~ ' / ' ~ money(cost.material_cost) ~ ' / ' ~ money(cost.vendor_cost), 'stacked_bar_chart') }}
-            {{ kpi_card('Recurring Issues', data.recurring|length, 'repeat', None, 'text-warning' if data.recurring else '') }}
-            {% if data.sla.available %}
-            {{ kpi_card('SLA Breaches / Warnings', data.sla.breach_count ~ ' / ' ~ data.sla.warning_count, 'gpp_bad', None, 'text-danger' if data.sla.breach_count else '') }}
-            {% endif %}
-          </div>
-        </details>
-
-        <h6 class="text-uppercase text-xs font-weight-bolder text-secondary mb-2 mt-2">Details</h6>
-
-        <!-- SLA Breaches / Warnings -->
-        <div class="ticket-content-box mb-4" id="sla">
-          <h3>SLA Breaches &amp; Warnings</h3>
-          {% if not data.sla.available %}
-          <p class="text-sm text-secondary mb-0">No SLA rules configured yet. <a href="{{ url_for('routes.sla_rules') }}">Set response/resolution targets per priority</a> to enable breach/warning tracking here.</p>
-          {% else %}
-          <p class="text-xs text-secondary">Open work orders past (or approaching) their response/resolution deadline, plus anything completed late in the last two weeks.</p>
-          {% if data.sla.breaches or data.sla.warnings %}
-          <div class="table-responsive p-0">
-            <table class="table align-items-left mb-0 table-striped">
-              <thead><tr>
-                <th class="text-uppercase text-xxs font-weight-bolder">Work Order</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Facility</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Metric</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Deadline</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">State</th>
-              </tr></thead>
-              <tbody>
-              {% for item in data.sla.breaches + data.sla.warnings %}
-              <tr class="table-highlight-row">
-                <td><a href="{{ url_for('routes.edit_work_order', work_order_id=item.work_order.id) }}"><span class="text-sm font-weight-bold">{{ item.work_order.wo_number }}</span></a></td>
-                <td class="text-xs">{{ item.work_order.facility.name if item.work_order.facility else '' }}</td>
-                <td class="text-xs text-capitalize">{{ item.metric }}</td>
-                <td class="text-xs">{{ item.due_at | localtime }}</td>
-                <td><span class="badge {% if loop.index0 < data.sla.breaches|length %}bg-danger{% else %}bg-warning{% endif %}">{{ 'Breached' if loop.index0 < data.sla.breaches|length else 'Warning' }}</span></td>
-              </tr>
-              {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% else %}
-          <p class="text-sm text-secondary mb-0">No SLA breaches or warnings right now.</p>
-          {% endif %}
-          {% endif %}
-        </div>
-
-        <!-- Recurring Issues -->
-        <div class="ticket-content-box mb-4" id="recurring">
-          <h3>Recurring Issues</h3>
-          <p class="text-xs text-secondary">Work orders repeating {{ f.period_label }} on the same asset, the same room or facility within one category, or with the same description (3 or more).</p>
-          {% set groups = data.recurring %}
-          {% if groups %}
-          <div class="table-responsive p-0">
-            <table class="table align-items-left mb-0 table-striped">
-              <thead><tr>
-                <th class="text-uppercase text-xxs font-weight-bolder">Issue</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Kind</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Count</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Work Orders</th>
-              </tr></thead>
-              <tbody>
-              {% for g in groups %}
-              <tr class="table-highlight-row">
-                <td><span class="text-sm font-weight-bold">{{ g.label }}</span></td>
-                <td><span class="badge bg-secondary">{{ g.kind }}</span></td>
-                <td><span class="text-sm font-weight-bold text-warning">{{ g.count }}</span></td>
-                <td class="text-xs">{% for wid, number, title in g.work_orders[:8] %}<a href="{{ url_for('routes.edit_work_order', work_order_id=wid) }}" title="{{ title }}">{{ number }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if g.work_orders|length > 8 %} &hellip;{% endif %}</td>
-              </tr>
-              {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% else %}
-          <p class="text-sm text-secondary mb-0">No recurring issues detected {{ f.period_label }}.</p>
-          {% endif %}
-        </div>
-
-        {% if fac.open_issues_by_facility %}
-        <div class="ticket-content-box mb-4" id="open-by-facility">
-          <h3>Open Issues by Facility</h3>
-          <div class="table-responsive">
-          <table class="table table-sm align-items-left mb-0">
-            <tbody>{% for name, count in fac.open_issues_by_facility %}<tr><td class="text-sm">{{ name }}</td><td class="text-sm font-weight-bold text-end">{{ count }}</td></tr>{% endfor %}</tbody>
-          </table>
-          </div>
-        </div>
-        {% endif %}
-
-        {# ============================ TECHNICIAN ============================ #}
-        {% elif view == 'technician' %}
-        {% set m = data.maintenance %}
-        <div class="card mb-4">
-          <div class="card-header d-flex align-items-center gap-2">
-            <i class="material-symbols-rounded text-lg">build</i>
-            <h6 class="mb-0">My Work</h6>
-          </div>
-          <div class="card-body px-4 py-3">
-            <p class="text-xxs mb-2">Current</p>
-            <div class="row">
-              {{ kpi_card('My Open', wo.total_open, 'build', url_for('routes.work_orders', assigned_filter='me')) }}
-              {{ kpi_card('In Progress', wo.in_progress, 'progress_activity') }}
-              {{ kpi_card('Overdue', wo.overdue, 'alarm', None, 'text-danger' if wo.overdue else '') }}
-              {{ kpi_card('Due Today', wo.due_today, 'today', None, 'text-warning' if wo.due_today else '') }}
-              {{ kpi_card('Due This Week', wo.due_this_week, 'date_range') }}
-              {{ kpi_card('Waiting', wo.waiting, 'hourglass_top') }}
-              {{ kpi_card('PM Due / Overdue (my site)', m.pm_due ~ ' / ' ~ m.pm_overdue, 'event_repeat', url_for('routes.pm_dashboard')) }}
-              {{ kpi_card('Inspections Due / Overdue (my site)', m.inspections_due ~ ' / ' ~ m.inspections_overdue, 'checklist', url_for('routes.inspection_dashboard')) }}
-            </div>
-            <p class="text-xxs mb-2 mt-2">{{ f.period_label }}</p>
-            <div class="row mb-0">
-              {{ kpi_card('Assigned to Me (opened)', wo.created_in_period, 'assignment_ind') }}
-              {{ kpi_card('Completed', wo.completed, 'task_alt') }}
-              {{ kpi_card('Avg Resolution', days(wo.avg_resolution_days), 'schedule') }}
-              {{ kpi_card('SLA Compliance (due date)', pct(wo.sla_compliance), 'verified') }}
-            </div>
-          </div>
-        </div>
-        <h6 class="text-uppercase text-xs font-weight-bolder text-secondary mb-2">Trends &amp; Breakdown</h6>
-        <div class="row">
-          {{ chart_box('by_status', 'My Work Orders by Status', 'Opened ' ~ f.period_label) }}
-          {{ chart_box('by_priority', 'My Work Orders by Priority', 'Opened ' ~ f.period_label) }}
-          {{ chart_box('by_month', 'My Work Orders by Month', 'Opened per month') }}
-        </div>
-        <div class="ticket-content-box mb-4" id="my-work">
-          <h3>My Open Work Orders</h3>
-          <p class="text-xs text-secondary">Soonest due first (up to 20). <a href="{{ url_for('routes.work_orders', assigned_filter='me') }}">View all</a>.</p>
-          <div class="table-responsive p-0">
-            <table class="table align-items-left mb-0 table-striped">
-              <thead><tr>
-                <th class="text-uppercase text-xxs font-weight-bolder">WO</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Title</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Facility</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Priority</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Status</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Due</th>
-              </tr></thead>
-              <tbody>
-              {% for w in data.my_work_orders %}
-              <tr class="table-highlight-row">
-                <td><a href="{{ url_for('routes.edit_work_order', work_order_id=w.id) }}"><span class="text-sm font-weight-bold">{{ w.wo_number }}</span></a></td>
-                <td class="text-sm">{{ w.title }}</td>
-                <td class="text-xs">{{ w.facility.name if w.facility else '' }}</td>
-                <td><span class="badge bg-{{ w.priority.color }}">{{ w.priority.name }}</span></td>
-                <td><span class="badge bg-{{ status_badge.get(w.status, 'secondary') }}">{{ w.status }}</span></td>
-                <td class="text-xs {% if w.due_date and w.due_date < data.today %}text-danger font-weight-bold{% endif %}">{{ w.due_date or '' }}</td>
-              </tr>
-              {% else %}
-              <tr><td colspan="6" class="text-center text-secondary text-sm py-4">Nothing open is assigned to you.</td></tr>
-              {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {# ============================ SCHOOL STAFF ============================ #}
-        {% else %}
-        <div class="card mb-4">
-          <div class="card-header d-flex align-items-center gap-2">
-            <i class="material-symbols-rounded text-lg">assignment</i>
-            <h6 class="mb-0">My Requests</h6>
-          </div>
-          <div class="card-body px-4 py-3">
-            <p class="text-xxs mb-2">Current</p>
-            <div class="row">
-              {{ kpi_card('Open', wo.total_open, 'build', url_for('routes.work_orders')) }}
-              {{ kpi_card('New (not yet assigned)', wo.new_requests, 'inbox') }}
-              {{ kpi_card('In Progress', wo.in_progress, 'progress_activity') }}
-              {{ kpi_card('Waiting', wo.waiting, 'hourglass_top') }}
-            </div>
-            <p class="text-xxs mb-2 mt-2">{{ f.period_label }}</p>
-            <div class="row mb-0">
-              {{ kpi_card('Submitted', wo.created_in_period, 'add_circle', url_for('routes.request_work_order')) }}
-              {{ kpi_card('Completed', wo.completed, 'task_alt') }}
-              {{ kpi_card('Avg Resolution', days(wo.avg_resolution_days), 'schedule') }}
-            </div>
-          </div>
-        </div>
-        <h6 class="text-uppercase text-xs font-weight-bolder text-secondary mb-2">Trends &amp; Breakdown</h6>
-        <div class="row">
-          {{ chart_box('by_status', 'My Requests by Status', 'Submitted ' ~ f.period_label) }}
-          <div class="tall-card-box col-lg-4 col-md-6 mb-4">
-            <div class="tall-card card"><div class="card-dashboard-box">
-              <h6 class="mb-0">Open Issues by Facility</h6>
-              <p class="text-sm">Everything open at your site, not just your requests.</p>
-              <div class="table-responsive">
-              <table class="table table-sm align-items-left mb-0">
-                <tbody>{% for name, count in data.open_issues_by_facility %}<tr><td class="text-sm">{{ name }}</td><td class="text-sm font-weight-bold text-end">{{ count }}</td></tr>{% else %}<tr><td class="text-sm text-secondary">No open work orders at your site.</td></tr>{% endfor %}</tbody>
-              </table>
-              </div>
-            </div></div>
-          </div>
-        </div>
-        <div class="ticket-content-box mb-4" id="my-requests">
-          <h3>My Recent Requests</h3>
-          <div class="table-responsive p-0">
-            <table class="table align-items-left mb-0 table-striped">
-              <thead><tr>
-                <th class="text-uppercase text-xxs font-weight-bolder">WO</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Title</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Facility</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Status</th>
-                <th class="text-uppercase text-xxs font-weight-bolder">Submitted</th>
-              </tr></thead>
-              <tbody>
-              {% for w in data.my_requests %}
-              <tr class="table-highlight-row">
-                <td><a href="{{ url_for('routes.edit_work_order', work_order_id=w.id) }}"><span class="text-sm font-weight-bold">{{ w.wo_number }}</span></a></td>
-                <td class="text-sm">{{ w.title }}</td>
-                <td class="text-xs">{{ w.facility.name if w.facility else '' }}</td>
-                <td><span class="badge bg-{{ status_badge.get(w.status, 'secondary') }}">{{ w.status }}</span></td>
-                <td class="text-xs">{{ w.created_at | localtime('%m-%d-%Y') }}</td>
-              </tr>
-              {% else %}
-              <tr><td colspan="5" class="text-center text-secondary text-sm py-4">You haven't submitted any requests yet. <a href="{{ url_for('routes.request_work_order') }}">Submit one</a>.</td></tr>
-              {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        {% endif %}
-
-      </div>
-    </div>
-  </div>
+{% else %}
+<section aria-label="My requests" class="ui-stats">
+  {{ stat('Open', wo.total_open, wo_url()) }}
+  {{ stat('Not yet assigned', wo.new_requests) }}
+  {{ stat('Being worked on', wo.in_progress, wo_url('In Progress')) }}
+  {{ stat('Waiting', wo.waiting, wo_url('pending')) }}
+</section>
+<div class="ui-cols">
+  <section class="ui-card" id="my-requests" aria-labelledby="req-h">
+    <div class="ui-card-head"><h2 id="req-h">Recent requests</h2><a href="{{ url_for('routes.work_orders', status_filter='all') }}">View all</a></div>
+    {% if data.my_requests %}
+    <ul class="ui-list">{% for w in data.my_requests %}<li><a class="ui-row" href="{{ url_for('routes.edit_work_order', work_order_id=w.id) }}"><span><span class="ui-title">{{ w.title }}</span><span class="ui-sub">{{ w.facility.name if w.facility else '' }}, sent {{ w.created_at | localtime('%b %-d') }}</span></span>{{ status_pill(w.status) }}</a></li>{% endfor %}</ul>
+    {% else %}<div class="ui-empty"><strong>No requests yet</strong>Tell us when something needs fixing.<br><a class="btn btn-primary" href="{{ url_for('routes.request_work_order') }}">Report a problem</a></div>{% endif %}
+  </section>
+  <section class="ui-card" aria-labelledby="site-h">
+    <div class="ui-card-head"><h2 id="site-h">Open issues by facility</h2><p>Everything open at your site. Check here before reporting.</p></div>
+    <ul class="ui-list">{% for name, count in data.open_issues_by_facility %}<li class="ui-row"><span>{{ name }}</span><strong>{{ count }}</strong></li>{% else %}<li class="ui-row ui-muted"><span>Nothing open at your site.</span></li>{% endfor %}</ul>
+  </section>
 </div>
+{% endif %}
+{% endblock %}
 
+{% block scripts %}
 <script nonce="{{ g.csp_nonce }}">window.MO_DASHBOARD = {{ {'charts': data.charts}|tojson }};</script>
 <script src="{{ url_for('static', filename='js/plugins/chartjs.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mo_dashboard.js') }}"></script>
-
 {% endblock %}

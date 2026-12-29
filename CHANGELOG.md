@@ -15,9 +15,57 @@ that point forward, not AssistItK12's.
 - Docker setup (`Dockerfile`, `docker-compose.yml`, `.env.example`) running the app with
   PostgreSQL and Redis. Tables are created, or migrations applied, on start.
 - PostgreSQL support; MySQL and SQLite still work.
+- Work order list: tabs with counts, sortable columns, and overdue / due today filters.
+- Dashboard: "Next to work on" list for managers.
+- Work order list: change several work orders at once, and a split view with the list beside the
+  open work order.
+- Calendar (`/calendar`) for work orders, preventive maintenance, inspections and project tasks,
+  with school breaks. Items can be moved by dragging or with a dialog.
+- My work (`/my_work`): a technician's jobs for the day, with a timer, notes and photos.
+- Parts (`/parts`): stock per location, use on work orders, and low-stock notifications.
+- QR labels (`/labels`) for rooms, facilities and assets, and a page that opens when one is scanned.
+- Meter readings on assets, and preventive maintenance plans that start work by meter value.
+- Quick search and actions with Ctrl+K.
+- Score dials on the site page (site health, asset systems with the change in a year, buildings) and
+  on the manager dashboard, with links to the sites that score lowest.
+- "Site details" in the menu under Places and assets, and a site picker on that page.
+- Instructions for every page, with pictures, in `docs/instructions`.
+- `installation/demo_data.py` fills a new site with invented data to try the app out.
 
 ### Changed
 - `installation/create_env.py` now sets up a PostgreSQL database instead of a MySQL one.
+- New design for every page (see `docs/redesign/`).
+- The sidebar has labelled sections and can be collapsed to icons.
+- The manager dashboard starts with the trends section.
+- Technician workload is a week or day grid where work can be moved between people and days.
+- The request form no longer starts with "Emergency" chosen, and asks for the type of problem.
+- An asset's QR code opens the new scan page. Labels already printed keep working.
+- The work order list now shows all unfinished work by default, not only status "Open".
+- On the work order page, comments and status changes are one activity list.
+
+### Fixed
+- A site without buildings no longer shows the whole district's audit progress on its page.
+- Dashboard numbers open a list of the same work orders they count.
+- Changing the page size on the work order list keeps the filters.
+- Completing a work order without a date records the current time instead of midnight.
+- The request form shows which fields need attention.
+- "Add user" states the real password rules (at least 12 characters).
+- Users, sites and roles that other records depend on can no longer be deleted. Before, deleting a
+  user removed their name from work orders, and deleting a site or role with people failed with an error.
+- "Send temporary password" shows the password to the administrator when no mail server is set up.
+  Before, it reported success and locked the person out.
+- A bulk upload that would set people to Inactive asks for confirmation first.
+- A wrong address shows a "Page not found" page in the site's design.
+- Search no longer shows school staff work orders they are not allowed to open.
+- Signing in returns you to the page you asked for.
+
+### Removed
+- Style and script files the new design no longer uses, including `style.css` and
+  `material-dashboard.js`.
+
+### Upgrading
+- Four database migrations add tables and columns; no existing data is changed. Docker applies them
+  on start. Otherwise run `flask db upgrade`.
 
 ## [0.14.0] - 2026-10-04
 

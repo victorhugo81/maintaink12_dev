@@ -1,53 +1,52 @@
 {% extends 'base.html' %}
 {% block content %}
-
-<!-- main content card -->
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main custom-title-card">
-                    <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">domain</i> {{ facility.name }}</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>{{ facility.name }}</h1>
+                    {% if current_user.role_id in [1, 2, 3] %}<a class="btn btn-outline-secondary" href="{{ url_for('routes.labels', kind='facility', only=facility.id) }}">Print label</a>{% endif %}
+                    <a class="btn btn-outline-secondary" href="{{ url_for('routes.scan', kind='facility', place_id=facility.id) }}">Open work here</a>
                 </div>
-                <div class="card-body px-0 pb-2">
-                    <br>
-                    <div class="container-fluid my-3 py-3">
+                <div>
+                    <div class="ui-record">
 
                         <div class="row mb-5">
                             <div class="col-lg-3">
-                                <div class="card position-sticky top-1">
-                                    <ul class="nav flex-column bg-white border-radius-lg p-3">
+                                <div class="card ui-jump">
+                                    <ul class="nav flex-column p-3">
                                         {% if progress is defined and progress %}
                                         <li class="nav-item">
-                                            <a class="nav-link text-dark d-flex" data-scroll="" href="#facilitywalkthrough">
-                                                <i class="material-symbols-rounded text-lg me-2">fact_check</i>
-                                                <span class="text-sm">Facilities Audit Progress</span>
+                                            <a class="nav-link" href="#facilitywalkthrough">
+                                                <i class="material-symbols-rounded me-2" aria-hidden="true">fact_check</i>
+                                                <span>Facilities audit progress</span>
                                             </a>
                                         </li>
                                         {% endif %}
                                         <li class="nav-item">
-                                            <a class="nav-link text-dark d-flex" data-scroll="" href="#facilitydetails">
-                                                <i class="material-symbols-rounded text-lg me-2">info</i>
-                                                <span class="text-sm">Facility Details</span>
+                                            <a class="nav-link" href="#facilitydetails">
+                                                <i class="material-symbols-rounded me-2" aria-hidden="true">info</i>
+                                                <span>Facility details</span>
                                             </a>
                                         </li>
                                         <li class="nav-item pt-2">
-                                            <a class="nav-link text-dark d-flex" data-scroll="" href="#facilityfloors">
-                                                <i class="material-symbols-rounded text-lg me-2">layers</i>
-                                                <span class="text-sm">Floors</span>
+                                            <a class="nav-link" href="#facilityfloors">
+                                                <i class="material-symbols-rounded me-2" aria-hidden="true">layers</i>
+                                                <span>Floors</span>
                                             </a>
                                         </li>
                                         <li class="nav-item pt-2">
-                                            <a class="nav-link text-dark d-flex" data-scroll="" href="#facilityattachments">
-                                                <i class="material-symbols-rounded text-lg me-2">attach_file</i>
-                                                <span class="text-sm">Attachments</span>
+                                            <a class="nav-link" href="#facilityattachments">
+                                                <i class="material-symbols-rounded me-2" aria-hidden="true">attach_file</i>
+                                                <span>Attachments</span>
                                             </a>
                                         </li>
                                         {% if health is defined and health %}
                                         <li class="nav-item pt-2">
-                                            <a class="nav-link text-dark d-flex" data-scroll="" href="#facilityhealth">
-                                                <i class="material-symbols-rounded text-lg me-2">monitor_heart</i>
-                                                <span class="text-sm">Health Score</span>
+                                            <a class="nav-link" href="#facilityhealth">
+                                                <i class="material-symbols-rounded me-2" aria-hidden="true">monitor_heart</i>
+                                                <span>Health score</span>
                                             </a>
                                         </li>
                                         {% endif %}
@@ -62,29 +61,29 @@
                                     {{ form.hidden_tag() }}
                                     {% if progress is defined and progress %}
                                     {% macro pct_tone(value) %}{% if value is none %}secondary{% elif value >= 90 %}success{% elif value >= 75 %}info{% elif value >= 50 %}warning{% elif value >= 25 %}accent{% else %}danger{% endif %}{% endmacro %}
-                                    <div class="ticket-content-box" id="facilitywalkthrough">
+                                    <div class="ui-well" id="facilitywalkthrough">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <h3 class="mb-0">Facilities Audit Progress</h3>
+                                            <h3 class="mb-0">Facilities audit progress</h3>
                                             {% if current_user.is_admin or current_user.is_tech_role %}
-                                            <a href="{{ url_for('routes.start_walkthrough') }}" class="btn btn-sm btn-outline-primary">Start / Continue Audit</a>
+                                            <a href="{{ url_for('routes.start_walkthrough') }}" class="btn btn-sm btn-outline-primary">Start / continue audit</a>
                                             {% endif %}
                                         </div>
                                         <div class="d-flex justify-content-between align-items-baseline mb-1">
                                             <span class="h4 mb-0">{% if progress.pct is none %}&mdash;{% else %}{{ progress.pct }}%{% endif %}</span>
-                                            <span class="text-sm text-secondary">{{ progress.rooms_inspected }} / {{ progress.rooms_total }} rooms inspected</span>
+                                            <span class="ui-muted">{{ progress.rooms_inspected }} / {{ progress.rooms_total }} rooms inspected</span>
                                         </div>
-                                        <div class="progress mb-3" style="height:8px;">
+                                        <div class="progress mb-3">
                                             <div class="progress-bar bg-{{ pct_tone(progress.pct) }}" style="width: {{ progress.pct or 0 }}%;"></div>
                                         </div>
-                                        <div class="d-flex gap-4 text-sm">
+                                        <div class="d-flex gap-4">
                                             <span>{{ progress.issues_open }} Open Issue{{ 's' if progress.issues_open != 1 else '' }}</span>
                                             <span class="{{ 'text-danger fw-bold' if progress.critical_count else '' }}">{{ progress.critical_count }} Critical</span>
                                         </div>
                                     </div>
                                     {% endif %}
-                                    <div class="ticket-content-box" id="facilitydetails">
+                                    <div class="ui-well" id="facilitydetails">
                                         <div class="d-flex justify-content-between align-items-center">
-                                            <h3>Facility Details</h3>
+                                            <h3>Facility details</h3>
                                             {% if current_user.is_admin %}
                                             <div class="form-check">
                                                 {{ form.is_active(class="form-check-input") }}
@@ -92,11 +91,10 @@
                                             </div>
                                             {% endif %}
                                         </div>
-                                        <br>
                                         <div class="row g-3">
                                             <div class="col-12 col-sm-6 col-lg-4">
                                                 {{ form.site_id.label(class="form-label") }}
-                                                {{ form.site_id(class="form-select-box form-select", disabled=not current_user.is_admin) }}
+                                                {{ form.site_id(class="form-select", disabled=not current_user.is_admin) }}
                                             </div>
                                             <div class="col-12 col-sm-6 col-lg-4">
                                                 {{ form.name.label(class="form-label") }}
@@ -130,48 +128,48 @@
                                     </div>
 
                                     <!-- Attachments (upload input belongs to the main form) -->
-                                    <div class="ticket-content-box" id="facilityattachments">
-                                        <h3>Attachment Files</h3><br>
+                                    <div class="ui-well" id="facilityattachments">
+                                        <h3>Attachment files</h3>
                                         {% if current_user.is_admin %}
-                                        <div class="input-group-outline my-3">
-                                            <label for="attachment" class="form-label">Attach Photo/Document:</label><br>
+                                        <div class="my-3">
+                                            <label for="attachment" class="form-label">Attach photo/document:</label><br>
                                             <input type="file" name="attachment" id="attachment" class="form-control" accept="image/jpeg,image/png,application/pdf">
                                         </div>
                                         <hr>
                                         {% endif %}
                                         {% for attachment in facility.attachments %}
-                                        <div class="input-group-outline my-3" id="facility-attachment-container-{{ attachment.id }}">
+                                        <div class="my-3" id="facility-attachment-container-{{ attachment.id }}">
                                             <span class="me-2">{{ attachment.attach_file }}</span>
                                             <a href="{{ url_for('routes.download_facility_attachment', attachment_id=attachment.id) }}" class="btn btn-dark btn-sm me-2">
-                                                <i class="material-symbols-rounded">download</i> Download
+                                                <i class="material-symbols-rounded" aria-hidden="true">download</i> Download
                                             </a>
                                             {% if current_user.is_admin %}
                                             <button type="button" class="btn btn-sm btn-danger delete-facility-attachment-btn" data-attachment-id="{{ attachment.id }}">
-                                                <i class="material-symbols-rounded text-lg align-middle">delete</i> Delete
+                                                <i class="material-symbols-rounded align-middle" aria-hidden="true">delete</i> Delete
                                             </button>
                                             {% endif %}
                                             <hr>
                                         </div>
                                         {% else %}
-                                        <p class="text-secondary text-sm">No attachments yet.</p>
+                                        <p class="ui-muted">No attachments yet.</p>
                                         {% endfor %}
                                     </div>
 
-                                    <div class="input-group input-group-outline justify-content-end gap-2">
-                                        {% if current_user.is_admin %}{{ form.submit(class="btn bg-gradient-main") }}{% endif %}
-                                        <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.facilities') }}">Back</a>
+                                    <div class="input-group justify-content-end gap-2">
+                                        {% if current_user.is_admin %}{{ form.submit(class="btn btn-primary") }}{% endif %}
+                                        <a class="btn btn-outline-secondary" href="{{ url_for('routes.facilities') }}">Back</a>
                                     </div>
                                 </form>
 
                                 <!-- Floors: separate form, outside the main one -->
-                                <div class="ticket-content-box" id="facilityfloors">
+                                <div class="ui-well" id="facilityfloors">
                                     <h3>Floors</h3>
                                     {% if facility.floors %}
-                                    <table class="table table-sm align-items-left mb-3">
+                                    <table class="ui-table ui-cards-auto mb-3">
                                         <thead>
                                             <tr>
-                                                <th class="text-uppercase text-xxs font-weight-bolder">Name</th>
-                                                <th class="text-uppercase text-xxs font-weight-bolder">Rooms</th>
+                                                <th>Name</th>
+                                                <th>Rooms</th>
                                                 {% if current_user.is_admin %}<th></th>{% endif %}
                                             </tr>
                                         </thead>
@@ -189,7 +187,7 @@
                                                                 data-bs-target="#deleteConfirmModal"
                                                                 data-confirm-message="Delete floor &quot;{{ floor.name }}&quot;?"
                                                                 data-form-id="delete-floor-{{ floor.id }}">
-                                                            <i class="material-symbols-rounded position-relative text-lg">delete</i>
+                                                            <i class="material-symbols-rounded" aria-hidden="true">delete</i>
                                                         </button>
                                                     </form>
                                                 </td>
@@ -199,7 +197,7 @@
                                         </tbody>
                                     </table>
                                     {% else %}
-                                    <p class="text-secondary text-sm">No floors added yet.</p>
+                                    <p class="ui-muted">No floors added yet.</p>
                                     {% endif %}
 
                                     {% if current_user.is_admin %}
@@ -214,7 +212,7 @@
                                             {{ floor_form.sort_order(class="form-control") }}
                                         </div>
                                         <div class="col-auto">
-                                            {{ floor_form.submit(class="btn bg-gradient-main") }}
+                                            {{ floor_form.submit(class="btn btn-primary") }}
                                         </div>
                                     </form>
                                     {% endif %}
@@ -222,26 +220,26 @@
 
                                 {% if health is defined and health %}
                                 <!-- Facility Health Score (Phase 9): every factor shown, last 90 days for period-based ones -->
-                                <div class="ticket-content-box" id="facilityhealth">
+                                <div class="ui-well" id="facilityhealth">
                                     <h3>Health Score
                                         {% if health.score is not none %}
                                         <span class="badge {% if health.score >= 75 %}bg-success{% elif health.score >= 50 %}bg-warning{% else %}bg-danger{% endif %}">{{ health.score }}</span>
-                                        <span class="text-xs text-secondary">({{ health.factor_count }} of 7 factors have data)</span>
+                                        <span class="ui-sub">({{ health.factor_count }} of 7 factors have data)</span>
                                         {% else %}<span class="badge bg-secondary">No data</span>{% endif %}
                                     </h3>
-                                    <p class="text-xs text-secondary">0&ndash;100, higher is healthier; the mean of the factors below that have data. Inspection failures, maintenance cost and recurring problems cover the last 90 days. The <a href="{{ url_for('routes.mo_dashboard') }}">M&amp;O Dashboard</a> compares every facility for any period.</p>
-                                    <table class="table table-sm align-items-left mb-0">
+                                    <p class="ui-sub">0&ndash;100, higher is healthier; the mean of the factors below that have data. Inspection failures, maintenance cost and recurring problems cover the last 90 days. The <a href="{{ url_for('routes.mo_dashboard') }}">M&amp;O dashboard</a> compares every facility for any period.</p>
+                                    <table class="ui-table ui-cards-auto">
                                         <thead><tr>
-                                            <th class="text-uppercase text-xxs font-weight-bolder">Factor</th>
-                                            <th class="text-uppercase text-xxs font-weight-bolder">Contribution</th>
-                                            <th class="text-uppercase text-xxs font-weight-bolder">Based on</th>
+                                            <th>Factor</th>
+                                            <th>Contribution</th>
+                                            <th>Based on</th>
                                         </tr></thead>
                                         <tbody>
                                         {% for name in health_factors %}{% set fct = health.factors[name] %}
                                         <tr>
-                                            <td class="text-sm">{{ name }}</td>
-                                            <td class="text-sm">{% if fct.available %}<strong>{{ fct.value }}</strong>{% else %}<span class="text-secondary">No data</span>{% endif %}</td>
-                                            <td class="text-xs text-secondary">{{ fct.detail }}</td>
+                                            <td>{{ name }}</td>
+                                            <td>{% if fct.available %}<strong>{{ fct.value }}</strong>{% else %}<span class="ui-muted">No data</span>{% endif %}</td>
+                                            <td class="ui-sub">{{ fct.detail }}</td>
                                         </tr>
                                         {% endfor %}
                                         </tbody>

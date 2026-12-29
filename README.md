@@ -16,7 +16,14 @@ Bootstrap and PostgreSQL. It started as a copy of
 - **Capital projects**, asset risk scores and capital replacement planning
 - **SLA targets** with warning and breach tracking, and automatic notifications
 - **Role-based dashboard** and reports that export to CSV
+- **Health scores** for each site, building and type of asset, shown as dials
 - **Global search**, CSV import and a field-level audit log
+- **Calendar and workload** views to plan work by day, week or month, with school breaks
+- **My work**: a phone page for technicians with a timer, notes and photos
+- **Parts inventory** by stock location, with low-stock alerts
+- **QR labels** for rooms, buildings and assets; scanning one opens a page to report a problem
+- **Meter readings** that trigger preventive maintenance by run hours or mileage
+- **Works on phones** as well as computers
 
 ## Screenshots
 
@@ -30,6 +37,10 @@ Shown with made-up demo data.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+### Site details
+
+![Site health, audit progress and asset scores of one school](docs/instructions/images/site_details.png)
+
 ### Work orders
 
 ![Work order list](docs/screenshots/work-orders.png)
@@ -37,6 +48,14 @@ Shown with made-up demo data.
 ### New work order
 
 ![New work order form](docs/screenshots/new-work-order.png)
+
+### Calendar
+
+![Calendar with work orders and a school break](docs/screenshots/calendar.png)
+
+### On a phone: my work, and a scanned room label
+
+![My work and scan pages on a phone](docs/screenshots/phone.png)
 
 ## Quick start with Docker
 
@@ -184,6 +203,18 @@ apply new migrations.
 The `.env` files for the two setups are not interchangeable: Docker needs
 `POSTGRES_PASSWORD`, while running without Docker needs `DATABASE_URL`.
 
+## Try it with demo data
+
+After creating your admin account, you can add invented schools, people and work orders. There is
+no undo, so use this only on a site without real work, and back up first.
+
+```bash
+docker compose exec -T web python - < installation/demo_data.py   # with Docker
+uv run python installation/demo_data.py                           # without Docker
+```
+
+It prints the demo sign-ins and their password.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -214,14 +245,16 @@ Tests use an in-memory SQLite database. To run them on PostgreSQL, point
 | `installation/` | Database setup and seed scripts |
 | `docker/`, `Dockerfile`, `docker-compose.yml` | Docker setup |
 | `tests/` | Test suite |
-| `docs/` | Plans and phase reports |
+| `docs/` | User guide, screenshots, plans and phase reports |
 
 ## Documentation
 
+- [How to use the app](docs/instructions/README.md): every page, with pictures
 - [Project plan](docs/PROJECT_PLAN.md): vision, data model and KPI list
 - [Build phases](docs/MAINTAINK12_PLAN_AND_PROMPTS.md): the phased build-out
 - [Migration guide](docs/MIGRATION_GUIDE.md): moving from an AssistItK12 installation
-- [Architecture and conventions](application/CLAUDE.md)
+- [Working on the code](CLAUDE.md): commands and rules for developers and AI assistants
+- [Architecture and conventions](application/CLAUDE.md): every module in detail
 - [Changelog](CHANGELOG.md)
 
 ## License

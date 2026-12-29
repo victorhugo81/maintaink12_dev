@@ -1,11 +1,9 @@
 {# Shared staff work-order fields. Expects `form`; optional `ro` (readonly) flag. #}
 {% set ro = ro if ro is defined else False %}
-<p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-3">What</p>
-<hr class="mt-0 mb-3">
+<h2 class="ui-form-section">What</h2>
 <div class="row g-3">
     <div class="col-12">
-        <span aria-hidden="true" class="text-danger ms-1">*</span>
-        {{ form.title.label(class="form-label") }}
+        {{ form.title.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
         {{ form.title(class="form-control", readonly=ro) }}
     </div>
     <div class="col-12">
@@ -13,108 +11,47 @@
         {{ form.description(class="form-control", rows=3, readonly=ro) }}
     </div>
     <div class="col-12 col-sm-6 col-lg-4">
-        <span aria-hidden="true" class="text-danger ms-1">*</span>
-        {{ form.category_id.label(class="form-label") }}
-        {{ form.category_id(class="form-select-box form-select", disabled=ro) }}
+        {{ form.category_id.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+        {{ form.category_id(class="form-select", disabled=ro) }}
     </div>
     <div class="col-12 col-sm-6 col-lg-4">
         {{ form.subcategory_id.label(class="form-label") }}
-        {{ form.subcategory_id(class="form-select-box form-select", disabled=ro) }}
+        {{ form.subcategory_id(class="form-select", disabled=ro) }}
     </div>
     <div class="col-12 col-sm-6 col-lg-4">
-        <span aria-hidden="true" class="text-danger ms-1">*</span>
-        {{ form.priority_id.label(class="form-label") }}
-        {{ form.priority_id(class="form-select-box form-select", disabled=ro) }}
+        {{ form.priority_id.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+        {{ form.priority_id(class="form-select", disabled=ro) }}
     </div>
 </div>
 
-<p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Where</p>
-<hr class="mt-0 mb-3">
+<h2 class="ui-form-section">Where</h2>
 <div class="row g-3">
     <div class="col-12 col-sm-6 col-lg-3">
-        <span aria-hidden="true" class="text-danger ms-1">*</span>
-        {{ form.site_id.label(class="form-label") }}
-        {{ form.site_id(class="form-select-box form-select", disabled=ro, id="wo-site") }}
-        <small class="text-secondary text-xs">Overridden by the facility's site when a facility is chosen.</small>
+        {{ form.site_id.label(for_='wo-site', class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+        {{ form.site_id(class="form-select", disabled=ro, id="wo-site") }}
+        <small class="ui-sub">Overridden by the facility's site when a facility is chosen.</small>
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
-        {{ form.facility_id.label(class="form-label") }}
-        {{ form.facility_id(class="form-select-box form-select", disabled=ro, id="wo-facility") }}
+        {{ form.facility_id.label(for_='wo-facility', class="form-label") }}
+        {{ form.facility_id(class="form-select", disabled=ro, id="wo-facility") }}
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
-        {{ form.room_id.label(class="form-label") }}
-        {{ form.room_id(class="form-select-box form-select", disabled=ro, id="wo-room") }}
+        {{ form.room_id.label(for_='wo-room', class="form-label") }}
+        {{ form.room_id(class="form-select", disabled=ro, id="wo-room") }}
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
-        {{ form.asset_id.label(class="form-label") }}
-        {{ form.asset_id(class="form-select-box form-select", disabled=ro, id="wo-asset") }}
+        {{ form.asset_id.label(for_='wo-asset', class="form-label") }}
+        {{ form.asset_id(class="form-select", disabled=ro, id="wo-asset") }}
     </div>
 </div>
 
-{% if not ro %}
-<script nonce="{{ g.csp_nonce }}">
-(function () {
-  // Site -> Facility -> Room/Asset cascading, same technique as
-  // new_work_order.html's Site -> Building -> Room. Facility/Room/Asset are
-  // all optional here (unlike new_work_order.html's required Building), so
-  // a non-matching selection resets to its "0" sentinel ("-- None --" /
-  // "-- No room --" / "-- No asset --") rather than jumping to a pick.
-  var facilitySites = {{ facility_sites|tojson }};
-  var roomFacilities = {{ room_facilities|tojson }};
-  var assetFacilities = {{ asset_facilities|tojson }};
-  var siteSelect = document.getElementById('wo-site');
-  var facilitySelect = document.getElementById('wo-facility');
-  var roomSelect = document.getElementById('wo-room');
-  var assetSelect = document.getElementById('wo-asset');
-  if (!siteSelect || !facilitySelect || !roomSelect || !assetSelect) { return; }
+{% if not ro %}{% include 'includes/work_order_cascade.html' %}{% endif %}
 
-  function applyFacilityFilter() {
-    var siteId = parseInt(siteSelect.value, 10);
-    var sawSelected = false;
-    Array.prototype.forEach.call(facilitySelect.options, function (opt) {
-      var isSentinel = opt.value === '0';
-      var match = isSentinel || facilitySites[opt.value] === siteId;
-      opt.hidden = !match;
-      opt.disabled = !match;
-      if (match && opt.selected) { sawSelected = true; }
-    });
-    if (!sawSelected) { facilitySelect.value = '0'; }
-  }
-
-  function applyRoomAndAssetFilter() {
-    var facilityId = parseInt(facilitySelect.value, 10);
-    [[roomSelect, roomFacilities], [assetSelect, assetFacilities]].forEach(function (pair) {
-      var select = pair[0], facilityMap = pair[1];
-      var sawSelected = false;
-      Array.prototype.forEach.call(select.options, function (opt) {
-        var isSentinel = opt.value === '0';
-        var match = isSentinel || facilityMap[opt.value] === facilityId;
-        opt.hidden = !match;
-        opt.disabled = !match;
-        if (match && opt.selected) { sawSelected = true; }
-      });
-      if (!sawSelected) { select.value = '0'; }
-    });
-  }
-
-  siteSelect.addEventListener('change', function () {
-    applyFacilityFilter();
-    applyRoomAndAssetFilter();
-  });
-  facilitySelect.addEventListener('change', applyRoomAndAssetFilter);
-
-  applyFacilityFilter();
-  applyRoomAndAssetFilter();
-})();
-</script>
-{% endif %}
-
-<p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Who &amp; When</p>
-<hr class="mt-0 mb-3">
+<h2 class="ui-form-section">Who &amp; when</h2>
 <div class="row g-3">
     <div class="col-12 col-sm-6 col-lg-3">
         {{ form.assigned_to_id.label(class="form-label") }}
-        {{ form.assigned_to_id(class="form-select-box form-select", disabled=ro) }}
+        {{ form.assigned_to_id(class="form-select", disabled=ro) }}
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
         {{ form.assigned_team.label(class="form-label") }}
@@ -130,16 +67,15 @@
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
         {{ form.vendor_id.label(class="form-label") }}
-        {{ form.vendor_id(class="form-select-box form-select", disabled=ro) }}
+        {{ form.vendor_id(class="form-select", disabled=ro) }}
     </div>
     <div class="col-12 col-sm-6 col-lg-3">
         {{ form.project_id.label(class="form-label") }}
-        {{ form.project_id(class="form-select-box form-select", disabled=ro) }}
+        {{ form.project_id(class="form-select", disabled=ro) }}
     </div>
 </div>
 
-<p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Cost &amp; Resolution</p>
-<hr class="mt-0 mb-3">
+<h2 class="ui-form-section">Cost &amp; resolution</h2>
 <div class="row g-3">
     <div class="col-12 col-sm-6 col-lg-3">
         {{ form.estimated_cost.label(class="form-label") }}

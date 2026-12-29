@@ -165,7 +165,7 @@ class TestGlobalSearch:
         admin_id = _user(app, 'search-route-admin@test.com', 1, first='RouteSearchAdmin')
         admin_client = _client_as(app, admin_id)
         r_admin = admin_client.get('/search?q=Routefindableuser2')
-        assert b'font-weight-bold">Routefindableuser2' in r_admin.data
+        assert b'>Routefindableuser2' in r_admin.data
 
     def test_route_too_short_message(self, admin_client):
         r = admin_client.get('/search?q=a')

@@ -19,6 +19,9 @@ def refresh_cost_record(work_order):
     from main import db
     from application.models import CostRecord
 
+    # Re-read both lists: callers have just added or deleted a row by foreign
+    # key, which does not update a list this session loaded earlier.
+    db.session.expire(work_order, ['labor_entries', 'materials'])
     labor_cost = sum((l.labor_hours or 0) * (l.hourly_rate or 0) for l in work_order.labor_entries)
     material_cost = sum((m.quantity or 0) * (m.unit_cost or 0) for m in work_order.materials)
 

@@ -1,46 +1,65 @@
 {% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% from 'includes/plan_items.html' import plan_item, plan_dialog with context %}
+{% macro cell(person, column, label, date='') %}
+{% set list = grid.get((person, column), []) %}
+<td class="wl-cell{% if date and date in closures %} is-closed{% endif %}{% if not list %} is-empty{% endif %}" data-label="{{ label }}" data-person-row="{{ person }}"{% if date %} data-date="{{ date.isoformat() }}"{% endif %}>
+  {% for i in list %}{{ plan_item(i, kinds) }}{% endfor %}</td>
+{% endmacro %}
+{% macro row(id, name, sub) %}
+{% set ns = namespace(n=0) %}{% for d in days %}{% set ns.n = ns.n + grid.get((id, d), [])|length %}{% endfor %}
+<tr><th scope="row">{{ name }}<span class="ui-sub">{{ sub ~ ', ' if sub }}{{ ns.n }} planned{% if view == 'week' %} this week{% endif %}</span></th>
+  {{ cell(id, 'waiting', 'Late or no date') }}{% for d in days %}{{ cell(id, d, d.strftime('%a, %b %-d'), d) }}{% endfor %}</tr>
+{% endmacro %}
 {% block content %}
-
-<div class="row">
-    <div class="col-12">
-        <div class="main-card-box card my-4">
-        <div class="card-header p-0 position-relative mt-n4 z-index-2">
-        <div class="bg-gradient-main custom-title-card">
-          <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">engineering</i> {{ current_page_name }}</h2>
-          </div>
-          <div class="card-body px-4 pb-4">
-            <br>
-          <div class="table-responsive p-0">
-            <table class="table align-items-left mb-0 table-striped">
+<div class="ui-page-head">
+  <div><h1>Technician workload</h1><p>{{ title }}</p></div>
+  <div class="cal-nav">
+    <a class="ui-icon-btn" href="{{ url(view, before) }}" aria-label="Previous {{ view }}">{{ icon('chevron_left') }}</a>
+    <a class="btn btn-outline-secondary" href="{{ url(view, today) }}">Today</a>
+    <a class="ui-icon-btn" href="{{ url(view, after) }}" aria-label="Next {{ view }}">{{ icon('chevron_right') }}</a>
+  </div>
+  <div class="ui-seg" role="group" aria-label="View">{% for v in ('week', 'day') %}<a href="{{ url(v, day) }}"{% if v == view %} aria-current="true"{% endif %}>{{ v|capitalize }}</a>{% endfor %}</div>
+</div>
+<div class="ui-card">
+  {% if sites %}<form method="get" class="ui-filters" aria-label="Filter"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="date" value="{{ day.isoformat() }}">
+    <select name="site" class="form-select{% if site %} is-set{% endif %}" aria-label="Site" data-autosubmit><option value="">Every site</option>{% for s in sites %}<option value="{{ s.id }}"{% if s.id == site %} selected{% endif %}>{{ s.site_name }}</option>{% endfor %}</select></form>{% endif %}
+  <div class="wl-scroll" tabindex="0" role="region" aria-label="Work per person and day">
+  <table class="wl wl-{{ view }}">
+    <thead><tr><th scope="col">Person</th><th scope="col">Late or no date</th>{% for d in days %}<th scope="col"{% if d == today %} class="is-today"{% endif %}>{{ d.strftime('%a %-d') }}{% for c in closures.get(d, []) %}<span class="ui-sub">{{ c.name }}</span>{% endfor %}</th>{% endfor %}</tr></thead>
+    <tbody>{{ row(0, 'Unassigned', '') }}{% for p in people %}{{ row(p.id, p.get_full_name(), p.site.site_name) }}{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="cal-none ui-muted">Drag a job to another person or day, or open it to do the same. The due date does not change.</p>
+</div>
+<section class="ui-card ui-section" aria-labelledby="totals-h"><div class="ui-card-head"><h2 id="totals-h">Totals per technician</h2></div>
+            <table class="ui-table ui-cards-auto">
               <thead>
                 <tr>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Technician</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Open</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">In Progress</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Overdue</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Due Today</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Due This Week</th>
+                  <th>Technician</th>
+                  <th>Open</th>
+                  <th>In progress</th>
+                  <th>Overdue</th>
+                  <th>Due today</th>
+                  <th>Due this week</th>
                 </tr>
               </thead>
               <tbody>
                 {% for row in rows %}
-                <tr class="table-highlight-row">
-                  <td><span class="text-sm font-weight-bold">{{ row.technician.get_full_name() }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ row.open }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ row.in_progress }}</span></td>
-                  <td><span class="text-xs font-weight-bold {% if row.overdue %}text-danger{% endif %}">{{ row.overdue }}</span></td>
-                  <td><span class="text-xs font-weight-bold {% if row.due_today %}text-warning{% endif %}">{{ row.due_today }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ row.due_this_week }}</span></td>
+                <tr>
+                  <td><span>{{ row.technician.get_full_name() }}</span></td>
+                  <td><span class="ui-muted">{{ row.open }}</span></td>
+                  <td><span class="ui-muted">{{ row.in_progress }}</span></td>
+                  <td><span class="{% if row.overdue %}text-danger{% endif %}">{{ row.overdue }}</span></td>
+                  <td><span class="{% if row.due_today %}text-warning{% endif %}">{{ row.due_today }}</span></td>
+                  <td><span class="ui-muted">{{ row.due_this_week }}</span></td>
                 </tr>
                 {% else %}
-                <tr><td colspan="6" class="text-center text-secondary text-sm py-4">No technicians found.</td></tr>
+                <tr><td colspan="6" class="text-center ui-muted py-4">No technicians found.</td></tr>
                 {% endfor %}
               </tbody>
             </table>
-          </div>
-  </div>
-</div>
-</div>
-</div>
-
+</section>
+{{ plan_dialog('workload', choices) }}
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/planner.js') }}"></script>{% endblock %}

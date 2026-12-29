@@ -131,21 +131,25 @@ class TestRequesterFlow:
         _seed_facility(app)
         r = admin_client.get('/add_work_order')
         assert r.status_code == 200
-        body = r.get_data(as_text=True)
-        assert 'Full Work Order' in body and 'Request Maintenance' in body
-        assert 'id="full-pane" role="tabpanel" aria-labelledby="full-tab">' in body
-        # the Full Work Order pane is the active one on /add_work_order
-        assert 'tab-pane fade show active" id="full-pane"' in body
-        assert 'tab-pane fade" id="request-pane"' in body
+        self._assert_tabs(r, active='/add_work_order', other='/request_work_order')
 
     def test_staff_sees_both_tabs_with_request_active_on_request_work_order(self, app, admin_client):
         _seed_facility(app)
         r = admin_client.get('/request_work_order')
         assert r.status_code == 200
-        body = r.get_data(as_text=True)
-        assert 'Full Work Order' in body and 'Request Maintenance' in body
-        assert 'tab-pane fade show active" id="request-pane"' in body
-        assert 'tab-pane fade" id="full-pane"' in body
+        self._assert_tabs(r, active='/request_work_order', other='/add_work_order')
+
+    @staticmethod
+    def _assert_tabs(r, active, other):
+        """Both forms are one click away; only the active one is on the page."""
+        page = r.get_data(as_text=True)
+        assert f'<a href="{active}" aria-current="page">' in page and f'<a href="{other}">' in page
+        assert f'<form method="POST" action="{active}"' in page and f'<form method="POST" action="{other}"' not in page
+
+    def test_regular_user_gets_only_the_request_form(self, app, user_client):
+        _seed_facility(app)
+        page = user_client.get('/request_work_order').get_data(as_text=True)
+        assert 'href="/add_work_order"' not in page and 'name="assigned_to_id"' not in page
 
     def test_submit_request(self, app, user_client):
         facility_id, room_id = _seed_facility(app)
@@ -195,7 +199,8 @@ class TestRequesterFlow:
         assert wo.wo_number.encode() in r.data
         r = user_client.get(f'/edit_work_order/{wo.id}')
         assert r.status_code == 200
-        assert b'Change Status' not in r.data  # requesters cannot change status
+        assert b'change status' not in r.data.lower()  # requesters cannot change status
+        assert b'/change_work_order_status/' not in r.data
 
     def test_requester_cannot_edit(self, app, user_client):
         wo = _wo(app)

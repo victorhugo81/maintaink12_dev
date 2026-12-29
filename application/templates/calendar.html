@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% from 'includes/plan_items.html' import plan_item, plan_dialog with context %}
+{% macro closed(day) %}{% for c in closures.get(day, []) %}<span class="cal-closed">{{ icon('school') }}{{ c.name }}{% if c.site %} ({{ c.site.site_acronyms }}){% endif %}</span>{% endfor %}{% endmacro %}
+{% block content %}
+<div class="ui-page-head">
+  <h1>{{ title }}</h1>
+  <div class="cal-nav">
+    <a class="ui-icon-btn" href="{{ url(view, before) }}" aria-label="Previous {{ view }}">{{ icon('chevron_left') }}</a>
+    <a class="btn btn-outline-secondary" href="{{ url(view, today) }}">Today</a>
+    <a class="ui-icon-btn" href="{{ url(view, after) }}" aria-label="Next {{ view }}">{{ icon('chevron_right') }}</a>
+  </div>
+  <div class="ui-seg" role="group" aria-label="View">{% for v in ('month', 'week', 'day') %}<a href="{{ url(v, day) }}"{% if v == view %} aria-current="true"{% endif %}>{{ v|capitalize }}</a>{% endfor %}</div>
+</div>
+
+<div class="ui-card">
+  <form method="get" class="ui-filters cal-filters" aria-label="Filter the calendar">
+    <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="date" value="{{ day.isoformat() }}">
+    {% if sites %}<select name="site" class="form-select{% if site %} is-set{% endif %}" aria-label="Site" data-autosubmit><option value="">Every site</option>{% for s in sites %}<option value="{{ s.id }}"{% if s.id == site %} selected{% endif %}>{{ s.site_name }}</option>{% endfor %}</select>{% endif %}
+    <select name="person" class="form-select{% if person %} is-set{% endif %}" aria-label="Assigned to" data-autosubmit><option value="">Everyone</option>{% for v, t in people %}<option value="{{ v }}"{% if v == person %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    <fieldset class="cal-kinds"><legend class="visually-hidden">Show</legend>
+      {% for key, (label, symbol) in kinds.items() %}<label class="cal-kind cal-{{ key }}"><input type="checkbox" class="form-check-input" name="type" value="{{ key }}"{% if key in chosen_kinds %} checked{% endif %} data-autosubmit>{{ icon(symbol) }}{{ label }}</label>{% endfor %}
+    </fieldset>
+  </form>
+
+  {% if view == 'day' %}
+  <div class="cal-agenda">
+    {{ closed(day) }}
+    {% for i in items.get(day, []) %}{{ plan_item(i, kinds, True) }}{% else %}<div class="ui-empty"><strong>Nothing planned</strong>Work shows up here on its scheduled or due date.</div>{% endfor %}
+  </div>
+  {% else %}
+  <div class="cal cal-{{ view }}">
+    {% for d in days[:7] %}<div class="cal-head" aria-hidden="true">{{ d.strftime('%a') }}</div>{% endfor %}
+    {% for d in days %}
+    {% set list = items.get(d, []) %}
+    <section class="cal-day{% if view == 'month' and d.month != day.month %} is-other{% endif %}{% if d in closures %} is-closed{% endif %}{% if not list and d not in closures and d != today %} is-empty{% endif %}" data-date="{{ d.isoformat() }}" aria-label="{{ d.strftime('%A, %B %-d') }}">
+      <a class="cal-date{% if d == today %} is-today{% endif %}" href="{{ url('day', d) }}" aria-label="{{ d.strftime('%B %-d') }}{% if d == today %}, today{% endif %}: {{ list|length }} item{{ '' if list|length == 1 else 's' }}"><span>{{ d.day }}</span><span class="cal-long">{{ d.strftime('%a, %b %-d') }}</span></a>
+      {{ closed(d) }}
+      {% set most = 4 if view == 'month' else 200 %}
+      {% for i in list[:most] %}{{ plan_item(i, kinds, view == 'week') }}{% endfor %}
+      {% if list|length > most %}<a class="cal-more" href="{{ url('day', d) }}">{{ list|length - most }} more</a>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% if not items and not closures %}<p class="cal-none ui-muted">Nothing planned in this {{ view }}.</p>{% endif %}
+  {% endif %}
+</div>
+{% if current_user.is_admin %}<p class="mt-3"><a href="{{ url_for('routes.school_breaks') }}">Manage school breaks and closures</a></p>{% endif %}
+{{ plan_dialog('calendar') }}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/planner.js') }}"></script>{% endblock %}

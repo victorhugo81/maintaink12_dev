@@ -1,239 +1,152 @@
 {% extends 'base.html' %}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, due, day, assignee %}
+{% set mine = not staff %}
+{% block title %}{{ 'My requests' if mine else 'Work orders' }}{% endblock %}
+
+{% macro choice(name, label, options, current) %}
+<select name="{{ name }}" class="form-select{% if current %} is-set{% endif %}" aria-label="{{ label }}" data-autosubmit>
+  <option value="">{{ label }}: any</option>
+  {% for value, text in options %}<option value="{{ value }}"{% if current == value|string %} selected{% endif %}>{{ text }}</option>{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro heading(label, key, cls='') %}
+{% if sort == key %}<th scope="col" class="{{ cls }}" aria-sort="{{ 'descending' if direction == 'desc' else 'ascending' }}"><a href="{{ sort_urls[key] }}">{{ label }}{{ icon('arrow_downward' if direction == 'desc' else 'arrow_upward') }}</a></th>
+{% else %}<th scope="col" class="{{ cls }}"><a href="{{ sort_urls[key] }}">{{ label }}</a></th>{% endif %}
+{% endmacro %}
+
 {% block content %}
-{% set staff = current_user.role_id in [1, 2, 3] %}
-{% macro hidden_except(skip) -%}
-  {# 'view' is always replayed (never itself a skip target) so changing a
-     filter while on the Board doesn't silently bounce back to Table. #}
-  <input type="hidden" name="view" value="{{ view }}">
-  {% for key in ['search', 'status_filter', 'priority_filter', 'category_filter', 'site_filter', 'assigned_filter', 'source_filter'] if key != skip -%}
-  <input type="hidden" name="{{ key }}" value="{{ request.args.get(key, 'Open' if key == 'status_filter' else '') }}">
-  {% endfor -%}
-{%- endmacro %}
+<div class="ui-page-head">
+  <h1>{{ 'My requests' if mine else 'Work orders' }}</h1>
+  <div class="ui-seg" role="group" aria-label="View">
+    <a href="{{ view_urls.table }}"{% if view == 'table' %} aria-current="true"{% endif %}>{{ icon('table_rows') }}List</a>
+    <a class="ui-wide-only" href="{{ view_urls.split }}"{% if view == 'split' %} aria-current="true"{% endif %}>{{ icon('vertical_split') }}Split</a>
+    <a href="{{ view_urls.board }}"{% if view == 'board' %} aria-current="true"{% endif %}>{{ icon('view_kanban') }}Board</a>
+  </div>
+</div>
 
-<div class="row">
-    <div class="col-12">
-        <div class="main-card-box card my-4">
-        <div class="card-header p-0 position-relative mt-n4 z-index-2">
-        <div class="bg-gradient-main custom-title-card">
-          <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">build</i> {{ current_page_name }}</h2>
-          </div>
-      <div class="card-body px-4 pb-4">
-            <br>
+<div class="ui-card">
+  {% if view != 'board' %}
+  <nav class="ui-tabs" aria-label="Saved views">
+    {% for tab in tabs %}
+    <a href="{{ tab.url }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.count is not none %}<span{% if tab.key == 'overdue' and tab.count %} class="is-alert"{% endif %}>{{ tab.count }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
 
-            <div class="btn-group btn-group-sm mb-3" role="group" aria-label="View toggle">
-              <a href="{{ table_view_url }}" class="btn {% if view == 'table' %}btn-dark{% else %}btn-outline-dark{% endif %}">
-                <i class="material-symbols-rounded text-sm align-middle">table_rows</i> Table
-              </a>
-              <a href="{{ board_view_url }}" class="btn {% if view == 'board' %}btn-dark{% else %}btn-outline-dark{% endif %}">
-                <i class="material-symbols-rounded text-sm align-middle">view_kanban</i> Board
-              </a>
-            </div>
-
-    {% if view == 'table' %}
-    <div class="search-content-box">
-      <div class="row justify-content-between mb-4">
-          <div class="col">
-            <label for="search" class="filter-labels text-sm mb-0 text-capitalize">Search Number / Title</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('search') }}
-              <input type="text" name="search" id="search" class="form-control" value="{{ search }}" placeholder="WO-000123 or keywords">
-              <button type="submit" class="btn bg-gradient-main ms-2">Search</button>
-            </form>
-          </div>
-          <div class="col">
-            <label for="status_filter" class="filter-labels text-sm mb-0 text-capitalize">Status</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('status_filter') }}
-              <select name="status_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Status</option>
-                {% for s in statuses %}
-                <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
-                {% endfor %}
-              </select>
-            </form>
-          </div>
-          <div class="col">
-            <label for="priority_filter" class="filter-labels text-sm mb-0 text-capitalize">Priority</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('priority_filter') }}
-              <select name="priority_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="">All Priorities</option>
-                {% for p in priorities %}
-                <option value="{{ p.id }}" {% if request.args.get('priority_filter', '')|int == p.id %}selected{% endif %}>{{ p.name }}</option>
-                {% endfor %}
-              </select>
-            </form>
-          </div>
-      </div>
-      <div class="row justify-content-between mb-4">
-          <div class="col">
-            <label for="category_filter" class="filter-labels text-sm mb-0 text-capitalize">Category</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('category_filter') }}
-              <select name="category_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="">All Categories</option>
-                {% for c in categories %}
-                <option value="{{ c.id }}" {% if request.args.get('category_filter', '')|int == c.id %}selected{% endif %}>{{ c.name }}</option>
-                {% endfor %}
-              </select>
-            </form>
-          </div>
-          {% if current_user.role_id in [1, 2] %}
-          <div class="col">
-            <label for="site_filter" class="filter-labels text-sm mb-0 text-capitalize">Site</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('site_filter') }}
-              <select name="site_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="">All Sites</option>
-                {% for site in sites %}
-                <option value="{{ site.id }}" {% if request.args.get('site_filter', '')|int == site.id %}selected{% endif %}>{{ site.site_name }}</option>
-                {% endfor %}
-              </select>
-            </form>
-          </div>
-          {% endif %}
-          {% if staff %}
-          <div class="col">
-            <label for="assigned_filter" class="filter-labels text-sm mb-0 text-capitalize">Assigned To</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('assigned_filter') }}
-              <select name="assigned_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="">Anyone</option>
-                <option value="me" {% if request.args.get('assigned_filter') == 'me' %}selected{% endif %}>Me</option>
-                <option value="unassigned" {% if request.args.get('assigned_filter') == 'unassigned' %}selected{% endif %}>Unassigned</option>
-                {% for uid, name in assignees %}
-                <option value="{{ uid }}" {% if request.args.get('assigned_filter', '') == uid|string %}selected{% endif %}>{{ name }}</option>
-                {% endfor %}
-              </select>
-            </form>
-          </div>
-          <div class="col">
-            <label for="source_filter" class="filter-labels text-sm mb-0 text-capitalize">Source</label>
-            <form method="get" class="d-flex">
-              {{ hidden_except('source_filter') }}
-              <select name="source_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="">All Sources</option>
-                {% for s in sources %}
-                <option value="{{ s }}" {% if request.args.get('source_filter') == s %}selected{% endif %}>{{ s }}</option>
-                {% endfor %}
-              </select>
-            </form>
-          </div>
-          {% endif %}
-      </div>
-    </div>
+  <form method="get" class="ui-filters" role="search" aria-label="Filter work orders">
+    {% for key in ('view', 'sort', 'dir', 'due_filter', 'per_page') if request.args.get(key) %}<input type="hidden" name="{{ key }}" value="{{ request.args[key] }}">{% endfor %}
+    <input type="search" name="search" class="form-control ui-grow" value="{{ search }}" placeholder="Number or title" aria-label="Search by number or title">
+    {% if view != 'board' %}
+    <select name="status_filter" class="form-select" aria-label="Status" data-autosubmit>
+      {% for value, text in [('open', 'Status: all open'), ('pending', 'Waiting'), ('closed', 'Finished'), ('all', 'Any status')] %}<option value="{{ value }}"{% if status_filter == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+      <optgroup label="Exactly">{% for s in statuses %}<option value="{{ s }}"{% if status_filter == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</optgroup>
+    </select>
     {% endif %}
+    {{ choice('priority_filter', 'Priority', priority_options, request.args.get('priority_filter', '')) }}
+    {% if staff %}{{ choice('assigned_filter', 'Assigned to', assignee_options, request.args.get('assigned_filter', '')) }}{% endif %}
+    {% set extra = request.args.get('category_filter') or request.args.get('site_filter') or request.args.get('source_filter') %}
+    <details class="ui-more"{% if extra %} open{% endif %}>
+      <summary class="btn btn-outline-secondary">{{ icon('tune') }}More filters</summary>
+      <div class="ui-more-body">
+        {{ choice('category_filter', 'Category', category_options, request.args.get('category_filter', '')) }}
+        {% if current_user.role_id in [1, 2] %}{{ choice('site_filter', 'Site', site_options, request.args.get('site_filter', '')) }}{% endif %}
+        {% if staff %}{{ choice('source_filter', 'Source', source_options, request.args.get('source_filter', '')) }}{% endif %}
+      </div>
+    </details>
+  </form>
 
-            <div class="table-per-page-section">
-            <div class="row justify-content-between">
-              <div class="col-4">
-                {% if view == 'table' %}
-                <form method="get" class="d-flex">
-                  <label for="per_page">Items per page: </label>
-                  <select name="per_page" id="per_page" class="per-page-drop" data-autosubmit>
-                    <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
-                    <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
-                    <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
-                  </select>
-                </form>
-                {% elif board_truncated %}
-                <p class="text-xs text-warning mb-0">Showing the newest {{ board_total }} work orders — narrow the filters to see the rest.</p>
-                {% endif %}
-              </div>
-              <div class="col-auto text-end d-flex gap-2">
-                <a href="{{ url_for('routes.request_work_order') }}" class="btn bg-gradient-main add-table-button shadow-dark">New Work Order</a>
-              </div>
-          </div>
-        </div>
+  {% if chips %}
+  <div class="ui-chips" aria-label="Active filters">
+    {% for label, url in chips %}<a class="ui-chip" href="{{ url }}" aria-label="Remove filter: {{ label }}">{{ label }}{{ icon('close') }}</a>{% endfor %}
+    <a class="btn btn-link" href="{{ url_for('routes.work_orders', view=view) }}">Clear all</a>
+  </div>
+  {% endif %}
 
-          {% if view == 'table' %}
-          <div class="table-responsive p-0">
-            <table class="table align-items-left mb-0 table-striped">
-              <thead>
-                <tr>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Work Order</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Priority</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Location</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Category</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Requester</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Assigned</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Status</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Created</th>
-                  <th class="text-uppercase text-xxs font-weight-bolder">Due</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for wo in work_orders %}
-                <tr class="table-highlight-row" data-href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}">
-                  <td>
-                    <div class="d-flex px-2 py-1"><div class="d-flex flex-column justify-content-center">
-                      <a href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}"><h6 class="mb-0 text-sm">{{ wo.wo_number }}</h6></a>
-                      <span class="text-secondary text-xs font-weight-bold text-truncate" style="max-width: 120px;">{{ wo.title }}</span>
-                    </div></div>
-                  </td>
-                  <td><span class="badge bg-{{ wo.priority.color }}">{{ wo.priority.name }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ wo.location_label }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ wo.category.name }}</span></td>
-                  <td><span class="text-secondary text-xs">{{ wo.requester.get_full_name() if wo.requester else '—' }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ wo.assigned_to.get_full_name() if wo.assigned_to else (wo.assigned_team or 'Unassigned') }}</span></td>
-                  <td><span class="badge bg-{{ status_badge.get(wo.status, 'secondary') }}">{{ wo.status }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold">{{ wo.created_at | localtime('%m-%d-%Y') }}</span></td>
-                  <td><span class="text-secondary text-xs font-weight-bold{% if wo.due_date and wo.due_date < today and wo.status not in terminal_statuses %} text-danger{% endif %}">{{ wo.due_date.strftime('%m-%d-%Y') if wo.due_date else '—' }}</span></td>
-                </tr>
-                {% else %}
-                <tr><td colspan="9" class="text-center text-secondary text-sm py-4">No work orders match.</td></tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          <nav aria-label="Page navigation">
-            <ul class="pagination">
-              {{ pagination.links }}
-            </ul>
-          </nav>
-
-          {% else %}
-          <!-- Board: one column per workflow.ALL_STATUSES (9 — wider than the
-               Project task board's 3, so this wraps in a horizontal-scroll
-               strip rather than a responsive row/col grid). Dragging reuses
-               the exact .board-column/.board-card component Projects already
-               has; the drop handler (work_order_board.js) always submits and
-               lets the server reject an invalid transition via
-               workflow.allowed_transitions()/apply_transition() — there is
-               no client-side transition-matrix check. -->
-          <div class="board-scroll-x" id="work-order-board">
-            {% for status in statuses %}
-            <div class="board-column" data-status="{{ status }}">
-              <p class="text-uppercase text-xs font-weight-bolder text-secondary">{{ status }}
-                <span class="badge bg-{{ status_badge.get(status, 'secondary') }}">{{ board_columns.get(status, [])|length }}</span>
-              </p>
-              <div class="board-column-body">
-              {% for wo in board_columns.get(status, []) %}
-              <div class="board-card" draggable="{{ 'true' if staff else 'false' }}" data-wo-id="{{ wo.id }}">
-                <a href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}" class="text-sm fw-bold d-block mb-1">{{ wo.wo_number }}</a>
-                <p class="text-xs mb-1 text-truncate">{{ wo.title }}</p>
-                <span class="badge bg-{{ wo.priority.color }} mb-1">{{ wo.priority.name }}</span>
-                <p class="text-xs text-secondary mb-0">{{ wo.assigned_to.get_full_name() if wo.assigned_to else (wo.assigned_team or 'Unassigned') }}</p>
-                <p class="text-xs text-secondary mb-0">{{ wo.location_label }}</p>
-                {% if staff %}
-                <form id="wo-board-status-form-{{ wo.id }}" action="{{ url_for('routes.update_work_order_status_board', work_order_id=wo.id) }}" method="POST" class="d-none">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <input type="hidden" name="status" value="{{ wo.status }}">
-                </form>
-                {% endif %}
-              </div>
-              {% endfor %}
-              </div>
-            </div>
-            {% endfor %}
-          </div>
-          {% endif %}
-</div>
-</div>
+  {% if view != 'board' %}
+  {% if work_orders %}
+  {% if view == 'split' %}{% include 'includes/work_order_split.html' %}{% else %}
+  <table class="ui-table ui-cards" role="table">
+    <thead role="rowgroup"><tr role="row">
+      {% if staff %}<th scope="col" class="c-check"><input type="checkbox" class="form-check-input" data-select-all aria-label="Select all on this page"></th>{% endif %}
+      {{ heading('Work order', 'number') }}{{ heading('Priority', 'priority') }}{{ heading('Status', 'status') }}
+      <th scope="col">Location</th>{{ heading('Assigned to', 'assigned') }}{{ heading('Created', 'created') }}{{ heading('Due', 'due') }}
+    </tr></thead>
+    <tbody role="rowgroup">
+      {% for wo in work_orders %}
+      <tr role="row" data-href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}">
+        {% if staff %}<td role="cell" class="c-check"><label><input type="checkbox" class="form-check-input" name="ids" value="{{ wo.id }}" form="bulk" aria-label="Select {{ wo.wo_number }}"></label></td>{% endif %}
+        <td role="cell" class="c-wide"><a class="ui-title" href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}">{{ wo.title }}</a><span class="ui-sub">{{ wo.wo_number }} · {{ wo.category.name }}</span></td>
+        <td role="cell">{{ priority_tag(wo.priority) }}</td>
+        <td role="cell">{{ status_pill(wo.status) }}</td>
+        <td role="cell" class="c-wide">{{ wo.facility.name if wo.facility else wo.site.site_name }}{% if wo.room %}<span class="ui-sub">Room {{ wo.room.room_number }}</span>{% endif %}</td>
+        <td role="cell">{{ assignee(wo) }}</td>
+        <td role="cell" class="c-hide">{{ day(wo.created_at, today) }}</td>
+        <td role="cell" class="c-end">{{ due(wo.due_date, today, wo.status not in terminal_statuses) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <div class="ui-pager">
+    <span>{{ first }}–{{ first + work_orders|length - 1 }} of {{ total }}</span>
+    <nav aria-label="Pages">{{ pagination.links }}</nav>
+    <form method="get">
+      {% for key, value in request.args.items() if key not in ('per_page', 'page') %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <label for="per_page">Per page</label>
+      <select name="per_page" id="per_page" class="form-select" data-autosubmit>{% for n in (10, 25, 50) %}<option value="{{ n }}"{% if per_page == n %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    </form>
+  </div>
+  {% else %}
+  <div class="ui-empty">
+    {% if chips %}<strong>No work orders match these filters</strong>Remove a filter to see more.<br><a class="btn btn-outline-secondary" href="{{ url_for('routes.work_orders') }}">Clear filters</a>
+    {% elif mine %}<strong>No requests here</strong>Anything you report will show up on this page.<br><a class="btn btn-primary" href="{{ url_for('routes.request_work_order') }}">Report a problem</a>
+    {% else %}<strong>Nothing here</strong>There is no work in this view right now.{% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
 </div>
 
-{% if view == 'board' %}
-<script src="{{ url_for('static', filename='js/work_order_board.js') }}"></script>
+{% if staff and view == 'table' and work_orders %}
+<form class="ui-savebar ui-bulk" id="bulk" method="post" action="{{ url_for('routes.bulk_update_work_orders') }}" aria-label="Change selected work orders" data-untracked hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ request.query_string.decode() }}">
+  <span><strong data-bulk-count>0</strong> selected</span>
+  <select name="assigned_to_id" class="form-select" aria-label="Assign to"><option value="">Assign to…</option><option value="0">Nobody</option>{% for v, t in bulk_options.assignees %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+  <select name="priority_id" class="form-select" aria-label="Set priority"><option value="">Priority…</option>{% for v, t in bulk_options.priorities %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+  <select name="status" class="form-select" aria-label="Set status"><option value="">Status…</option>{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select>
+  <button class="btn btn-primary">Apply</button>
+  <button type="button" class="ui-icon-btn" data-bulk-clear aria-label="Clear selection">{{ icon('close') }}</button>
+</form>
 {% endif %}
 
+{% if view == 'board' %}
+{% if board_truncated %}<p class="ui-notice">Showing the first {{ board_total }} work orders. Narrow the filters to see the rest.</p>{% endif %}
+{# Drops always submit; the server rejects moves the workflow does not allow. #}
+<div class="board-scroll-x ui-section" id="work-order-board">
+  {% for status in statuses %}
+  <section class="board-column" data-status="{{ status }}">
+    <h2>{{ status }}<span class="ui-muted">{{ board_columns.get(status, [])|length }}</span></h2>
+    <div class="board-column-body" tabindex="0" role="group" aria-label="{{ status }}">
+      {% for wo in board_columns.get(status, []) %}
+      <article class="board-card" draggable="{{ 'true' if staff else 'false' }}" data-wo-id="{{ wo.id }}">
+        <a class="ui-title" href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}">{{ wo.title }}</a>
+        <span class="ui-muted">{{ wo.wo_number }} · {{ wo.location_label }}</span>
+        {{ priority_tag(wo.priority) }}
+        <span>{{ assignee(wo) }}</span>
+        {% if staff %}
+        <form id="wo-board-status-form-{{ wo.id }}" action="{{ url_for('routes.update_work_order_status_board', work_order_id=wo.id) }}" method="POST" hidden>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="status" value="{{ wo.status }}">
+        </form>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
 {% endblock %}
+
+{% block scripts %}{% if view == 'board' %}<script src="{{ url_for('static', filename='js/work_order_board.js') }}"></script>{% endif %}{% endblock %}

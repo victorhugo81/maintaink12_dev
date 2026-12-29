@@ -1,0 +1,113 @@
+<!-- Delete confirmation modal controller -->
+<script nonce="{{ g.csp_nonce }}">
+(function () {
+  var modalEl    = document.getElementById('deleteConfirmModal');
+  if (!modalEl) return;
+  var msgEl      = document.getElementById('deleteModalMessage');
+  var titleEl    = document.getElementById('deleteModalTitleText');
+  var confirmBtn = document.getElementById('deleteModalConfirmBtn');
+  var _cb        = null;
+
+  // Data-attribute–driven triggers (form delete buttons in tables)
+  modalEl.addEventListener('show.bs.modal', function (event) {
+    var trigger = event.relatedTarget;
+    if (!trigger) return;
+    var message = trigger.getAttribute('data-confirm-message');
+    var formId  = trigger.getAttribute('data-form-id');
+    titleEl.textContent    = 'Confirm Delete';
+    confirmBtn.textContent = 'Delete';
+    confirmBtn.className   = 'btn btn-danger btn-sm';
+    if (message) msgEl.textContent = message;
+    if (formId)  _cb = function () { document.getElementById(formId).submit(); };
+  });
+
+  confirmBtn.addEventListener('click', function () {
+    if (typeof _cb === 'function') _cb();
+    _cb = null;
+    bootstrap.Modal.getInstance(modalEl).hide();
+  });
+
+  modalEl.addEventListener('hidden.bs.modal', function () { _cb = null; });
+
+  // Programmatic API for JS-driven confirmations (edit_user, edit_ticket)
+  window.showDeleteConfirm = function (message, callback, opts) {
+    opts = opts || {};
+    msgEl.textContent      = message;
+    titleEl.textContent    = opts.title        || 'Confirm Delete';
+    confirmBtn.textContent = opts.confirmLabel || 'Delete';
+    confirmBtn.className   = 'btn btn-sm ' + (opts.confirmClass || 'btn-danger');
+    _cb = callback;
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  };
+}());
+</script>
+
+
+<!-- Auto-submitting filter/per-page selects. These used to be plain
+     onchange="this.form.submit()" attributes, but this app's CSP
+     (script-src 'self' 'nonce-x', deliberately no 'unsafe-inline') blocks
+     EVERY inline event-handler attribute in a CSP-enforcing browser —
+     nonces only authorize <script> elements, not onX= attributes. Mark the
+     element with data-autosubmit instead and wire it up here, where the
+     nonce actually applies. -->
+<script nonce="{{ g.csp_nonce }}">
+document.querySelectorAll('[data-autosubmit]').forEach(function (el) {
+  // requestSubmit(), not submit() — submit() skips the form's own "submit"
+  // event entirely, so nothing downstream (the unsaved-changes watcher
+  // below, any future submit listener) ever finds out this navigation
+  // happened, and it also means a plain click-away mid-navigation can't be
+  // told apart from a real unsaved edit.
+  el.addEventListener('change', function () { el.form.requestSubmit(); });
+});
+</script>
+
+<!-- Clickable table rows: any <tr data-href="..."> navigates there when
+     clicked, except clicks that start on a real interactive element inside
+     the row (a link, button, form field) — those keep their own behavior
+     (e.g. opening the WO number link in a new tab via middle-click/ctrl-click,
+     still works normally since it's a real <a>, not just text). -->
+<script nonce="{{ g.csp_nonce }}">
+document.addEventListener('click', function (e) {
+  var row = e.target.closest('tr[data-href]');
+  if (!row) { return; }
+  if (e.target.closest('a, button, input, select, textarea, label')) { return; }
+  window.location = row.dataset.href;
+});
+</script>
+
+<!-- Unsaved changes warning -->
+<script nonce="{{ g.csp_nonce }}">
+(function () {
+  var _dirty = false;
+
+  // A form is trackable if it has at least one visible field AND no
+  // auto-submitting fields (filter dropdowns, per-page selects — see the
+  // [data-autosubmit] wiring above).
+  function isTrackable(form) {
+    if (form.querySelector('[onchange], [data-autosubmit]')) return false;
+    if (form.hasAttribute('data-untracked')) return false;
+    return form.querySelector('input:not([type="hidden"]), textarea, select') !== null;
+  }
+
+  document.querySelectorAll('form').forEach(function (form) {
+    if (!isTrackable(form)) return;
+    form.addEventListener('input',  function () { _dirty = true; });
+    form.addEventListener('change', function () { _dirty = true; });
+    // Clear on intentional submit so the warning doesn't fire on save
+    form.addEventListener('submit', function () { _dirty = false; });
+  });
+
+  // Clear when the delete modal confirm fires (navigates away intentionally)
+  var confirmBtn = document.getElementById('deleteModalConfirmBtn');
+  if (confirmBtn) {
+    confirmBtn.addEventListener('click', function () { _dirty = false; });
+  }
+
+  window.addEventListener('beforeunload', function (e) {
+    if (_dirty) {
+      e.preventDefault();
+      e.returnValue = ''; // Required for Chrome/Edge to show the dialog
+    }
+  });
+}());
+</script>

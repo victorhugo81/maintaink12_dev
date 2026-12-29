@@ -457,6 +457,93 @@ class TestRecurringQueries:
 # Routes
 # ---------------------------------------------------------------------------
 
+def _scored_asset(fid, type_id, name, score, earlier=None):
+    from application.models import Asset, AssetConditionHistory, Facility
+    from main import db
+    site_id = db.session.get(Facility, fid).site_id
+    asset = Asset(site_id=site_id, facility_id=fid, asset_type_id=type_id, asset_tag='DIAL-' + name, name=name,
+                  condition_score=score)
+    db.session.add(asset)
+    db.session.flush()
+    for days, value in earlier or ():
+        db.session.add(AssetConditionHistory(asset_id=asset.id, assessed_at=TODAY - timedelta(days=days),
+                                             condition='Good', score=value))
+    return asset
+
+
+@pytest.fixture(scope='class')
+def dial_site(app):
+    """Two buildings and three kinds of asset at a site of its own."""
+    from application.models import AssetType, Facility, Site
+    from main import db
+    with app.app_context():
+        site = Site(site_name='Dial School', site_acronyms='DS', site_code='0771', site_cds='0771',
+                    site_address='1 Dial St', site_type='Elementary')
+        db.session.add(site)
+        db.session.flush()
+        buildings = [Facility(site_id=site.id, name=n) for n in ('Dial A', 'Dial B')]
+        pumps = [AssetType(name='Dial Pump', category='Dial Plumbing'), AssetType(name='Dial Valve', category='Dial Plumbing')]
+        fan = AssetType(name='Dial Fan')
+        db.session.add_all(buildings + pumps + [fan])
+        db.session.flush()
+        fid = buildings[0].id
+        # Up from 50 (the newest score that is at least a year old), then two assets that can't be compared.
+        _scored_asset(fid, pumps[0].id, 'Pump 1', 60, [(800, 90), (400, 50), (100, 10)])
+        _scored_asset(fid, pumps[1].id, 'Valve 1', 20, [(30, 20)])
+        _scored_asset(fid, pumps[1].id, 'Valve 2', None)
+        _scored_asset(fid, fan.id, 'Fan 1', None)
+        db.session.commit()
+        site_id = site.id
+    return site_id
+
+
+class TestScoreDials:
+    def test_asset_groups(self, app, dial_site):
+        with app.app_context():
+            plumbing, fan = analytics.asset_group_scores(dial_site, TODAY)
+        assert (plumbing['name'], plumbing['score'], plumbing['scored'], plumbing['total']) == ('Dial Plumbing', 40, 2, 3)
+        assert plumbing['change'] == 10
+        assert [a.name for a in plumbing['lowest']] == ['Valve 1', 'Pump 1']
+        # No category: the type's own name. No score: shown last and never as zero.
+        assert (fan['name'], fan['score'], fan['change'], fan['lowest']) == ('Dial Fan', None, None, [])
+
+    def test_site_score_is_the_same_for_one_site_and_for_all(self, app, dial_site):
+        with app.app_context():
+            alone = analytics.site_health([dial_site], TODAY)
+            together = analytics.site_health(None, TODAY)
+        assert list(alone) == [dial_site]
+        assert alone[dial_site]['score'] == together[dial_site]['score'] is not None
+        assert len(alone[dial_site]['buildings']) == 2
+
+    def test_site_page_and_dashboard_link(self, admin_client, dial_site):
+        body = admin_client.get(f'/site_details/{dial_site}').get_data(as_text=True)
+        assert 'Dial Plumbing' in body and '40 out of 100' in body and 'Up 10 in a year' in body
+        assert '2 of 3 assets scored' in body and 'aria-label="No data"' in body
+        assert f'/site_details/{dial_site}' in admin_client.get('/').get_data(as_text=True)
+
+    def test_site_without_buildings_does_not_show_district_audit(self, app, admin_client):
+        from application.models import InspectionCycle, Site
+        from main import db
+        with app.app_context():
+            site = Site(site_name='Empty Dial Site', site_acronyms='ED', site_code='0772', site_cds='0772',
+                        site_address='2 Dial St', site_type='Office')
+            cycle = InspectionCycle(name='Dial audit', is_active=True)
+            db.session.add_all([site, cycle])
+            db.session.commit()
+            site_id, cycle_id = site.id, cycle.id
+        body = admin_client.get(f'/site_details/{site_id}').get_data(as_text=True)
+        with app.app_context():
+            db.session.delete(db.session.get(InspectionCycle, cycle_id))
+            db.session.commit()
+        assert 'No buildings to inspect' in body and 'rooms inspected' not in body
+
+    @pytest.mark.parametrize('score, word', [(0, 'Critical'), (24, 'Critical'), (25, 'Poor'), (50, 'Fair'), (75, 'Good'), (90, 'Excellent')])
+    def test_dial_words_match_the_condition_scale(self, app, score, word):
+        from application.models import condition_label_for_score
+        macros = app.jinja_env.get_template('includes/ui.html').module
+        assert str(macros.score_word(score)) == word == condition_label_for_score(score)
+
+
 class TestDashboardRoutes:
     """Tickets were removed (docs/PHASE_13_REPORT.md) and this dashboard moved
     from /dashboard to the app root "/" — /dashboard is now a thin redirect
@@ -469,9 +556,8 @@ class TestDashboardRoutes:
     def test_admin_default_is_manager(self, admin_client):
         r = admin_client.get('/')
         assert r.status_code == 200 and b'M&amp;O Manager' in r.data
-        assert b'district_health_gauge' in r.data
-        assert b'audit_completion_gauge' in r.data
-        assert b'project_progress_gauge' in r.data
+        for title in (b'Average site health', b'Asset condition', b'Open work not overdue', b'Project tasks done'):
+            assert title in r.data
         r = admin_client.get('/?view=manager&preset=year')
         assert r.status_code == 200 and b'M&amp;O Manager' in r.data and b'Response &amp; Completion' in r.data
         r = admin_client.get('/?view=technician')
@@ -492,8 +578,8 @@ class TestDashboardRoutes:
         c = _client_as(app, tech_id)
         r = c.get('/?view=manager')
         assert r.status_code == 200
-        assert b'Technician' in r.data and b'My Open Work Orders' in r.data and b'Tech dash mine' in r.data
-        assert b'Facility Health Score' not in r.data
+        assert b'Technician' in r.data and b'My open work orders' in r.data and b'Tech dash mine' in r.data
+        assert b'facility health' not in r.data.lower()
 
     def test_school_staff_sees_own_requests(self, app):
         staff_id = _user(app, 'dash-staff@test.com', 4, first='Dashstaff')
@@ -502,7 +588,7 @@ class TestDashboardRoutes:
         c = _client_as(app, staff_id)
         r = c.get('/?view=manager')
         assert r.status_code == 200
-        assert b'School Staff' in r.data and b'Staff dash request' in r.data and b'Open Issues by Facility' in r.data
+        assert b'School Staff' in r.data and b'Staff dash request' in r.data and b'Open issues by facility' in r.data
         assert b'Maintenance Cost' not in r.data
 
 
@@ -528,7 +614,7 @@ class TestDashboardCrossPageChecks:
         fid = _facility(app, 'WO Recurring Building')
         ids = [_wo(app, fid, 'Sibling grounds issue', category='Grounds') for _ in range(3)]
         r = admin_client.get(f'/edit_work_order/{ids[0]}')
-        assert r.status_code == 200 and b'Recurring Issue' in r.data
+        assert r.status_code == 200 and b'Recurring issue' in r.data
         with app.app_context():
             from application.models import WorkOrder
             sibling = WorkOrder.query.get(ids[1]).wo_number.encode()

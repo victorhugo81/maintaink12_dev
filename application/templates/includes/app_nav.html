@@ -1,0 +1,120 @@
+{% from 'includes/ui.html' import icon %}
+{% set ep = (request.endpoint or '').replace('routes.', '') %}
+{% set staff = current_user.is_tech_role or current_user.is_admin %}
+{% macro item(endpoint, name, label, also=()) %}
+<li><a class="ui-nav-link" href="{{ url_for('routes.' ~ endpoint) }}"{% if ep == endpoint or ep in also %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a></li>
+{% endmacro %}
+{% macro group(label, name, endpoints) %}
+<li><details class="ui-nav-group" name="nav-group"{% if ep in endpoints %} open{% endif %}><summary class="ui-nav-link">{{ icon(name) }}<span>{{ label }}</span>{{ icon('expand_more', 'ui-chevron') }}</summary><ul>{{ caller() }}</ul></details></li>
+{% endmacro %}
+
+{% macro section(label) %}<li class="ui-nav-label">{{ label }}</li>{% endmacro %}
+{# Applied before the menu is drawn, so a collapsed menu does not flash open #}
+<script nonce="{{ g.csp_nonce }}">try { if (localStorage.getItem('nav') === 'mini') { document.documentElement.classList.add('nav-mini'); } } catch (e) { /* storage blocked: full menu */ }</script>
+<aside class="ui-side" id="app-nav" aria-label="Main navigation">
+  <div class="ui-brand">
+    <a href="{{ url_for('routes.index') }}"><img src="{{ url_for('static', filename='img/logo.png') }}" alt="Maintaink12 home" width="168" height="42"></a>
+    <button type="button" class="ui-icon-btn ui-only-drawer" data-nav-close aria-label="Close menu">{{ icon('close') }}</button>
+  </div>
+  <nav class="ui-nav" aria-label="Pages">
+    <ul>
+      {{ item('index', 'space_dashboard', 'Dashboard') }}
+      {% if staff %}{{ section('Work') }}{% endif %}
+      {{ item('work_orders', 'build', 'Work orders' if staff else 'My requests', ('add_work_order', 'edit_work_order', 'request_work_order')) }}
+      {% if staff %}
+      {{ item('my_work', 'assignment_ind', 'My work') }}
+      {{ item('calendar', 'calendar_month', 'Calendar') }}
+      {{ section('Maintenance') }}
+      {{ item('pm_dashboard', 'event_repeat', 'Preventive maintenance') }}
+      {{ item('inspections', 'checklist', 'Inspections', ('add_inspection', 'edit_inspection', 'inspection_dashboard')) }}
+      {{ item('start_walkthrough', 'fact_check', 'Facilities audit', ('walkthrough_room',)) }}
+      {{ item('parts', 'inventory_2', 'Parts', ('add_part', 'edit_part', 'stock_locations')) }}
+      {{ item('projects', 'construction', 'Projects', ('add_project', 'edit_project', 'edit_project_task')) }}
+      {% endif %}
+      {% if staff %}{{ section('Manage') }}{% endif %}
+      {% call group('Places and assets', 'domain', ('site_details', 'facilities', 'add_facility', 'edit_facility', 'rooms', 'add_room', 'edit_room', 'assets', 'add_asset', 'edit_asset', 'labels')) %}
+        {{ item('site_details', 'speed', 'Site details') }}
+        {{ item('facilities', 'domain', 'Facilities', ('add_facility', 'edit_facility',)) }}
+        {{ item('rooms', 'meeting_room', 'Rooms', ('add_room', 'edit_room',)) }}
+        {{ item('assets', 'precision_manufacturing', 'Assets', ('add_asset', 'edit_asset',)) }}
+        {% if staff %}{{ item('labels', 'qr_code_2', 'QR labels') }}{% endif %}
+      {% endcall %}
+      {% if staff %}
+      {% call group('Reports', 'monitoring', ('reports_index', 'view_report', 'technician_workload', 'vendor_performance', 'cost_rollups', 'capital_replacement', 'documents')) %}
+        {{ item('reports_index', 'summarize', 'All reports', ('view_report',)) }}
+        {{ item('technician_workload', 'engineering', 'Technician workload') }}
+        {{ item('vendor_performance', 'local_shipping', 'Vendor performance') }}
+        {{ item('cost_rollups', 'payments', 'Costs') }}
+        {{ item('capital_replacement', 'published_with_changes', 'Capital replacement') }}
+        {{ item('documents', 'folder_copy', 'Documents') }}
+      {% endcall %}
+      {% endif %}
+      {% if current_user.is_admin %}
+      {% call group('Settings', 'settings', ('organization', 'categories', 'add_category', 'edit_category', 'priorities', 'add_priority', 'edit_priority', 'sla_rules', 'edit_sla_rule', 'inspection_templates', 'add_inspection_template', 'edit_inspection_template', 'inspection_cycles', 'add_inspection_cycle', 'edit_inspection_cycle', 'notifications', 'add_notification', 'edit_notification', 'upload_users', 'users', 'roles', 'add_role', 'edit_role', 'sites', 'add_site', 'edit_site', 'asset_types', 'add_asset_type', 'edit_asset_type', 'maintenance_plans', 'add_maintenance_plan', 'edit_maintenance_plan', 'school_breaks', 'vendors', 'add_vendor', 'edit_vendor', 'csv_import_index', 'csv_import_upload', 'audit_log', 'add_user', 'edit_user')) %}
+        {{ item('organization', 'tune', 'General', ('categories', 'add_category', 'edit_category', 'priorities', 'add_priority', 'edit_priority', 'sla_rules', 'edit_sla_rule', 'inspection_templates', 'add_inspection_template', 'edit_inspection_template', 'inspection_cycles', 'add_inspection_cycle', 'edit_inspection_cycle', 'notifications', 'add_notification', 'edit_notification', 'upload_users',)) }}
+        {{ item('users', 'person', 'Users', ('add_user', 'edit_user',)) }}
+        {{ item('roles', 'badge', 'Roles', ('add_role', 'edit_role',)) }}
+        {{ item('sites', 'school', 'Sites', ('add_site', 'edit_site',)) }}
+        {{ item('asset_types', 'category', 'Asset types', ('add_asset_type', 'edit_asset_type',)) }}
+        {{ item('maintenance_plans', 'event_note', 'Maintenance plans', ('add_maintenance_plan', 'edit_maintenance_plan',)) }}
+        {{ item('school_breaks', 'school', 'School breaks') }}
+        {{ item('vendors', 'handshake', 'Vendors', ('add_vendor', 'edit_vendor',)) }}
+        {{ item('csv_import_index', 'upload_file', 'CSV import', ('csv_import_upload',)) }}
+        {{ item('audit_log', 'history', 'Audit log') }}
+      {% endcall %}
+      {% elif current_user.is_tech_role %}
+      {{ item('users', 'person', 'Users', ('add_user', 'edit_user',)) }}
+      {% endif %}
+    </ul>
+  </nav>
+  <div class="ui-side-foot">
+    <button type="button" class="ui-nav-link" data-nav-mini aria-controls="app-nav" aria-expanded="true">{{ icon('left_panel_close') }}<span>Collapse menu</span></button>
+  </div>
+</aside>
+<div class="ui-tip" aria-hidden="true" hidden></div>
+<div class="ui-scrim" data-nav-close></div>
+
+<header class="ui-top">
+  <button type="button" class="ui-icon-btn ui-only-drawer" data-nav-open aria-controls="app-nav" aria-expanded="false" aria-label="Open menu">{{ icon('menu') }}</button>
+  <form class="ui-search" method="GET" action="{{ url_for('routes.search') }}" role="search" data-untracked>
+    {{ icon('search') }}
+    <input type="search" name="q" placeholder="Search work orders, places, assets" aria-label="Search">
+    <button type="button" class="ui-kbd" data-palette-open aria-label="Open quick search, Control K">Ctrl K</button>
+  </form>
+  <div class="ui-top-actions">
+    <a class="btn btn-primary ui-hide-phone" href="{{ url_for('routes.request_work_order') }}">{{ icon('add') }}{{ 'New work order' if staff else 'Report a problem' }}</a>
+    <div class="dropdown">
+      <button type="button" class="ui-icon-btn" id="navNotificationsToggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications{% if nav_notification_count %}, {{ nav_notification_count }} in the last 7 days{% endif %}">
+        {{ icon('notifications') }}{% if nav_notification_count %}<span class="ui-count" aria-hidden="true">{{ nav_notification_count }}</span>{% endif %}
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end ui-menu-wide" aria-labelledby="navNotificationsToggle">
+        <li><h2 class="dropdown-header">Notifications</h2></li>
+        {% for n in nav_notifications %}
+        <li><a class="dropdown-item" href="{{ url_for(n.endpoint, **n.params) }}">{{ n.label }}<small>{{ n.sent_at | localtime('%b %-d, %-I:%M %p') }}</small></a></li>
+        {% else %}
+        <li><span class="dropdown-item-text ui-muted">Nothing new.</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="dropdown">
+      <button type="button" class="ui-user" id="navProfileToggle" data-bs-toggle="dropdown" aria-expanded="false">
+        <span class="ui-avatar" aria-hidden="true">{{ current_user.first_name[:1] }}{{ current_user.last_name[:1] }}</span>
+        <span class="ui-user-name">{{ current_user.first_name }}<small>{{ current_user.site.site_name }}</small></span>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="navProfileToggle">
+        <li><a class="dropdown-item" href="{{ url_for('routes.profile') }}">Profile</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('routes.notification_preferences') }}">Notifications</a></li>
+        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#aboutModal">About</button></li>
+        <li><a class="dropdown-item" href="{{ url_for('routes.logout') }}">Log out</a></li>
+      </ul>
+    </div>
+  </div>
+</header>
+
+<nav class="ui-tabbar" aria-label="Quick navigation">
+  <a href="{{ url_for('routes.index') }}"{% if ep == 'index' %} aria-current="page"{% endif %}>{{ icon('space_dashboard') }}Home</a>
+  <a href="{{ url_for('routes.work_orders') }}"{% if ep in ('work_orders', 'edit_work_order') %} aria-current="page"{% endif %}>{{ icon('build') }}{{ 'Work' if staff else 'Requests' }}</a>
+  <a href="{{ url_for('routes.request_work_order') }}" class="ui-tabbar-new">{{ icon('add') }}{{ 'New' if staff else 'Report' }}</a>
+  {% if staff %}<a href="{{ url_for('routes.my_work') }}"{% if ep == 'my_work' %} aria-current="page"{% endif %}>{{ icon('assignment_ind') }}My work</a>{% endif %}
+  <button type="button" data-nav-open aria-controls="app-nav" aria-expanded="false">{{ icon('menu') }}Menu</button>
+</nav>

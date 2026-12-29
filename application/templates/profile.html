@@ -1,146 +1,35 @@
 {% extends 'base.html' %}
+{% macro password(id, label, complete) %}
+<div class="mb-3"><label for="{{ id }}">{{ label }}</label>
+  <div class="ui-password"><input type="password" class="form-control" id="{{ id }}" name="{{ id }}" autocomplete="{{ complete }}" required{% if id != 'current_password' %} aria-describedby="password-rules"{% endif %}>
+    <button type="button" class="ui-icon-btn" data-show-password="{{ id }}" aria-label="Show password" aria-pressed="false"><span class="material-symbols-rounded" aria-hidden="true">visibility</span></button></div></div>
+{% endmacro %}
 {% block content %}
-
-
-    <!-- main content card -->
-<div class="row">
-    <div class="col-12">
-        <div class="main-card-box card my-4">
-        <div class="card-header p-0 position-relative mt-n4 z-index-2">
-        <div class="bg-gradient-main custom-title-card">
-          <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">badge</i> {{ current_page_name }}</h1>
-          </div>
-          <div class="card-body px-0 pb-2">
-    <!-- pause main content card -->
-
-
-
-
-    <!-- Secondary Menu -->
-    <div class="container-fluid my-3 py-3">
-    <div class="row mb-5">
-      <div class="col-lg-3">
-        <div class="card position-sticky top-1">
-          <ul class="nav flex-column bg-white border-radius-lg p-3">
-            <li class="nav-item secondary-nav">
-              <a class="nav-link text-dark d-flex" data-scroll="" href="#profile">
-                <i class="material-symbols-rounded text-lg me-2">person</i>
-                <span class="text-sm">Profile</span>
-              </a>
-            </li>
-            <li class="nav-item secondary-nav">
-              <a class="nav-link text-dark d-flex" data-scroll="" href="#details">
-                <i class="material-symbols-rounded text-lg me-2">info</i>
-                <span class="text-sm">Details</span>
-              </a>
-            </li>
-            <li class="nav-item secondary-nav pt-2">
-              <a class="nav-link text-dark d-flex" data-scroll="" href="#password">
-                <i class="material-symbols-rounded text-lg me-2">lock</i>
-                <span class="text-sm">Change Password</span>
-              </a>
-            </li>
-          </ul>
-        </div>
-      </div>
-      <div class="col-lg-9 mt-lg-0 mt-4">
-    <!-- END Secondary Menu -->
-
-
-
-
-    <!-- Profile Card --> 
-    <div class="card card-body px-4">
-      <div class="row justify-content-center align-items-center" id="profile">
-
-       <!--  user name -->
-        <h3 class="bg-gradient-main custom-title-card">
-       <span class="text-white text-uppercase fs-2">{{ user.first_name }}</span> <span class="text-white text-uppercase fs-3">{{ user.middle_name }} {{ user.last_name }}</span>
-        </h3>
-
-
-        <!-- User details -->
-        <div class="search-content-box  my-3 " id="details">
-          <div class="container mb-4 pt-4">
-            <div class="row">
-              <div class="col">
-                <p class="mb-0 font-weight-normal text-md">
-                  <strong>Email: </strong>{{ user.email }}
-               </p>
-               <p class="mb-0 font-weight-normal text-md">
-                <strong>User Role: </strong>{{ role.role_name }}
-            </p>
-              </div>
-              <div class="col">
-                <p class="mb-0 font-weight-normal text-md">
-                  <strong>Site: </strong>{{ user.site.site_name }}
-               </p>
-               <p class="mb-0 font-weight-normal text-md">
-                 <strong>Room: </strong>{{ user.rm_num }}
-              </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-
-<hr>
-  
-
-        
-        <!-- Card Change Password -->
-        <div class="search-content-box  my-3" id="password">
-            <div class="card-header">
-                <h3>Change Password</h3><br>
-            </div>
-            <div class="card-body pt-0">
-                <!-- Open the form here -->
-                <form method="POST" action="{{ url_for('routes.profile') }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"> <!-- Use hidden for CSRF token -->
-                    <div class="col input-group input-group-outline">
-                        <label class="form-label " style="width:200px;">Current password: </label>
-                        <input type="password" class="form-control" id="current_password" name="current_password" required>
-                    </div>
-                    <br>
-                    <div class="col input-group input-group-outline">
-                        <label class="form-label " style="width:200px;">New password: </label>
-                        <input type="password" class="form-control" id="password" name="password" required>
-                    </div>
-                    <br>
-                    <div class="col input-group input-group-outline">
-                        <label class="form-label" style="width:200px;">Confirm password: </label>
-                        <input type="password" class="form-control" id="confirm_password" name="confirm_password" required>
-                    </div>
-                    <h4 class="mt-4 mb-1">Password requirements</h4>
-                    <ul class="text-muted ps-4 mb-4">
-                        <li><span class="text-sm">Over 10 characters long</span></li>
-                        <li><span class="text-sm">Contains letters and numbers</span></li>
-                        <li><span class="text-sm">Contains special characters</span></li>
-                    </ul>
-                    <!-- Submit button is inside the form -->
-                    <input class="btn bg-gradient-main add-table-button float-end px-4 shadow-dark" type="submit" value="Save">
-                </form>
-            </div>
-        </div>
-        <!-- END Card Change Password -->
-
-
-        </div>
-      </div>
+<div class="ui-page-head"><div><h1>{{ user.get_full_name() }}</h1><p>{{ role.role_name }}, {{ user.site.site_name }}</p></div></div>
+<div class="ui-two">
+  <section class="ui-card" aria-labelledby="details-h">
+    <div class="ui-card-head"><h2 id="details-h">Your details</h2></div>
+    <div class="ui-card-body">
+      <dl class="ui-facts">
+        <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
+        <div><dt>Role</dt><dd>{{ role.role_name }}</dd></div>
+        <div><dt>Site</dt><dd>{{ user.site.site_name }}</dd></div>
+        <div><dt>Room</dt><dd>{{ user.rm_num or 'Not set' }}</dd></div>
+      </dl>
+      <p class="ui-muted mt-3">Something wrong? Ask an administrator to change it.</p>
+      <a class="btn btn-outline-secondary mt-3" href="{{ url_for('routes.notification_preferences') }}">Choose your notifications</a>
     </div>
-
-
-
-
-
-
-
-    
-        <!-- continue main content card -->
-    </div>
-    </div>
-    </div>
-    </div>
-    <!-- End main content card -->
-
+  </section>
+  <section class="ui-card" aria-labelledby="password-h">
+    <div class="ui-card-head"><h2 id="password-h">Change password</h2></div>
+    <form class="ui-card-body" method="POST" action="{{ url_for('routes.profile') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ password('current_password', 'Current password', 'current-password') }}
+      {{ password('password', 'New password', 'new-password') }}
+      {{ password('confirm_password', 'New password again', 'new-password') }}
+      <p class="ui-muted mb-3" id="password-rules">Use at least 12 characters, with an uppercase letter, a lowercase letter, a number and a special character.</p>
+      <button class="btn btn-primary">Change password</button>
+    </form>
+  </section>
+</div>
 {% endblock %}

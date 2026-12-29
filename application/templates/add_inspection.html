@@ -3,65 +3,55 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3">Schedule Inspection</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Schedule inspection</h1>
                 </div>
             </div>
-            <div class="card-body px-4 pb-4">
+            <div class="ui-card ui-card-body">
                 {% if not form.template_id.choices %}
-                <p class="text-secondary text-sm">No inspection templates yet — <a href="{{ url_for('routes.add_inspection_template') }}">add one</a> first.</p>
+                <p class="ui-muted">No inspection templates yet — <a href="{{ url_for('routes.add_inspection_template') }}">add one</a> first.</p>
                 {% endif %}
                 <form method="POST">
                     {{ form.hidden_tag() }}
-                    <div class="col-12 d-flex justify-content-end align-items-center sticky-top bg-white py-2 mb-4 border-bottom">
-                        <div class="d-flex gap-2 mt-3">
-                            {{ form.submit(class="btn bg-gradient-main") }}
-                            <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.inspections') }}">Back</a>
-                        </div>
-                    </div>
 
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-3">Checklist</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Checklist</h2>
                     <div class="row g-3">
                         <div class="col-12 col-sm-6">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>
-                            {{ form.template_id.label(class="form-label") }}
-                            {{ form.template_id(class="form-select-box form-select") }}
+                            {{ form.template_id.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.template_id(class="form-select") }}
                         </div>
                         <div class="col-12 col-sm-6">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>
-                            {{ form.due_date.label(class="form-label") }}
+                            {{ form.due_date.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
                             {{ form.due_date(class="form-control", type="date") }}
                         </div>
                     </div>
 
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Target &mdash; a facility, an asset, or one or more rooms</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Target &mdash; a facility, an asset, or one or more rooms</h2>
                     <div class="row g-3">
                         <div class="col-12">
-                            {{ form.site_id.label(class="form-label") }}
-                            {{ form.site_id(class="form-select-box form-select", id="insp-site") }}
+                            {{ form.site_id.label(for_='insp-site', class="form-label") }}
+                            {{ form.site_id(class="form-select", id="insp-site") }}
                         </div>
                         <div class="col-12 col-sm-6">
-                            {{ form.facility_id.label(class="form-label") }}
-                            {{ form.facility_id(class="form-select-box form-select", id="insp-facility") }}
+                            {{ form.facility_id.label(for_='insp-facility', class="form-label") }}
+                            {{ form.facility_id(class="form-select", id="insp-facility") }}
                         </div>
                         <div class="col-12 col-sm-6">
-                            {{ form.asset_id.label(class="form-label") }}
-                            {{ form.asset_id(class="form-select-box form-select", id="insp-asset") }}
+                            {{ form.asset_id.label(for_='insp-asset', class="form-label") }}
+                            {{ form.asset_id(class="form-select", id="insp-asset") }}
                         </div>
                         <div class="col-12">
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
                                 {{ form.room_ids.label(class="form-label mb-0") }}
                                 <div class="d-flex gap-2">
-                                    <input type="search" id="room-search" class="form-control form-control-sm" placeholder="Search rooms&hellip;" style="max-width: 200px;">
-                                    <button type="button" id="rooms-select-all" class="btn btn-sm reset-button-box mb-0">Select all shown</button>
-                                    <button type="button" id="rooms-clear-all" class="btn btn-sm reset-button-box mb-0">Clear</button>
+                                    <input type="search" id="room-search" aria-label="Search rooms" class="form-control form-control-sm" placeholder="Search rooms&hellip;" style="max-width: 200px;">
+                                    <button type="button" id="rooms-select-all" class="btn btn-sm btn-outline-secondary">Select all shown</button>
+                                    <button type="button" id="rooms-clear-all" class="btn btn-sm btn-outline-secondary">Clear</button>
                                 </div>
                             </div>
-                            <p class="text-xs text-secondary mb-2">Use Site/Facility above to narrow this list, then check as many rooms as you need &mdash; one inspection is scheduled per room checked. Checking any room ignores the Facility/Asset target above.</p>
+                            <p class="ui-sub mb-2">Use Site/Facility above to narrow this list, then check as many rooms as you need &mdash; one inspection is scheduled per room checked. Checking any room ignores the Facility/Asset target above.</p>
                             <div id="room-checklist" class="border rounded p-2" style="max-height: 280px; overflow-y: auto;">
                                 {% for subfield in form.room_ids %}
                                 <div class="form-check room-check-item"
@@ -72,22 +62,28 @@
                                     {{ subfield.label(class="form-check-label") }}
                                 </div>
                                 {% else %}
-                                <p class="text-secondary text-sm mb-0">No rooms found.</p>
+                                <p class="ui-muted mb-0">No rooms found.</p>
                                 {% endfor %}
                             </div>
                         </div>
                     </div>
 
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Assignment</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Assignment</h2>
                     <div class="row g-3">
                         <div class="col-12 col-sm-6">
                             {{ form.inspector_id.label(class="form-label") }}
-                            {{ form.inspector_id(class="form-select-box form-select") }}
+                            {{ form.inspector_id(class="form-select") }}
                         </div>
                         <div class="col-12">
                             {{ form.notes.label(class="form-label") }}
                             {{ form.notes(class="form-control", rows=2) }}
+                        </div>
+                    </div>
+
+                    <div class="ui-form-bar">
+                        <div class="d-flex gap-2 mt-3">
+                            {{ form.submit(class="btn btn-primary") }}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('routes.inspections') }}">Back</a>
                         </div>
                     </div>
                 </form>

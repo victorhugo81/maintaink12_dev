@@ -3,36 +3,25 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3">Add New Facility</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Add new facility</h1>
                 </div>
             </div>
-            <div class="card-body px-4 pb-4">
+            <div class="ui-card ui-card-body">
                 <form method="POST" enctype="multipart/form-data">
                     {{ form.hidden_tag() }}
 
-                    <!-- Sticky action bar -->
-                    <div class="col-12 d-flex justify-content-end align-items-center sticky-top bg-white py-2 mb-4 border-bottom">
-                        <div class="d-flex gap-2 mt-3">
-                            {{ form.submit(class="btn bg-gradient-main") }}
-                            <a type="button" class="btn reset-button-box shadow-dark" href="{{ url_for('routes.facilities') }}">Back</a>
-                        </div>
-                    </div>
-
                     <!-- Section: Identification -->
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-3">Identification</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Identification</h2>
                     <div class="row g-3">
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>
-                            {{ form.site_id.label(class="form-label") }}
-                            {{ form.site_id(class="form-select-box form-select") }}
+                            {{ form.site_id.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
+                            {{ form.site_id(class="form-select") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>
-                            {{ form.name.label(class="form-label") }}
+                            {{ form.name.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
                             {{ form.name(class="form-control") }}
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
@@ -54,8 +43,7 @@
                     </div>
 
                     <!-- Section: Location -->
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Location</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Location</h2>
                     <div class="row g-3">
                         <div class="col-12">
                             {{ form.address.label(class="form-label") }}
@@ -64,8 +52,7 @@
                     </div>
 
                     <!-- Section: Notes & Attachment -->
-                    <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Notes &amp; Attachment</p>
-                    <hr class="mt-0 mb-3">
+                    <h2 class="ui-form-section">Notes &amp; attachment</h2>
                     <div class="row g-3">
                         <div class="col-12">
                             {{ form.notes.label(class="form-label") }}
@@ -77,6 +64,12 @@
                         </div>
                     </div>
 
+                    <div class="ui-form-bar">
+                        <div class="d-flex gap-2 mt-3">
+                            {{ form.submit(class="btn btn-primary") }}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('routes.facilities') }}">Back</a>
+                        </div>
+                    </div>
                 </form>
             </div>
         </div>

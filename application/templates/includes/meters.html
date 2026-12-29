@@ -1,0 +1,24 @@
+{# Latest readings of `asset`, a form to add one, and the history. #}
+{% set can_read = current_user.role_id in [1, 2, 3] and asset.is_active %}
+{% for m in asset.meters %}
+<div class="mt-form">
+  <p><strong>{{ m.kind }}: {{ number(m.value) }} {{ m.unit }}</strong> <span class="ui-muted">read {{ m.read_at | localtime('%b %-d, %Y') }}</span></p>
+  {% for s in meter_plans(m) %}<p class="ui-sub">{{ s.plan.name }}: due at {{ number(s.next_meter_value) }} {{ m.unit }} or on {{ s.next_due_date.strftime('%b %-d, %Y') }}</p>{% endfor %}
+  {% if not from_scan and m.readings %}
+  <details class="wo-more"><summary>All {{ m.kind|lower }} readings</summary><ul class="ui-list">{% for r in m.readings[:50] %}<li class="ui-row px-0"><span>{{ number(r.value) }} {{ m.unit }}{% if r.is_reset %} (new meter){% endif %}<span class="ui-sub">{{ r.user.get_full_name() if r.user else 'Unknown' }}, {{ r.read_at | localtime('%b %-d, %Y') }}{% if r.note %}. {{ r.note }}{% endif %}</span></span>
+    {% if loop.first and current_user.is_admin %}<form id="delete-reading-{{ r.id }}" method="post" action="{{ url_for('routes.delete_meter_reading', reading_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="button" class="ui-icon-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmModal" data-confirm-message="Remove this reading?" data-form-id="delete-reading-{{ r.id }}" aria-label="Remove the latest {{ m.kind|lower }} reading"><span class="material-symbols-rounded" aria-hidden="true">delete</span></button></form>{% endif %}</li>{% endfor %}</ul></details>
+  {% endif %}
+</div>
+{% else %}<p class="ui-muted">No readings yet. {% if can_read %}The first one starts the count for plans that follow a meter.{% endif %}</p>{% endfor %}
+{% if can_read %}
+{% with form = meter_form() %}
+<form class="wo-add" method="post" action="{{ url_for('routes.add_meter_reading', asset_id=asset.id) }}">
+  {{ form.hidden_tag() }}{% if from_scan %}<input type="hidden" name="from_scan" value="1">{% endif %}
+  <div>{{ form.kind.label }}{{ form.kind(class='form-select') }}</div>
+  <div>{{ form.value.label }}{{ form.value(class='form-control', inputmode='decimal') }}</div>
+  <div>{{ form.note.label }}{{ form.note(class='form-control') }}</div>
+  <div class="form-check">{{ form.is_reset(class='form-check-input') }}{{ form.is_reset.label(class='form-check-label') }}</div>
+  {{ form.submit(class='btn btn-outline-secondary') }}
+</form>
+{% endwith %}
+{% endif %}

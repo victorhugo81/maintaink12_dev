@@ -1,333 +1,72 @@
 {% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
 {% block content %}
-
-
-    <!-- main content card -->
-<div class="row">
-    <div class="col-12">
-        <div class="main-card-box card my-4">
-        <div class="card-header p-0 position-relative mt-n4 z-index-2">
-        <div class="bg-gradient-main custom-title-card">
-          <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">database</i> Settings</h2>
-          </div>
-        <div class="card-body px-0 pb-2">
-            <br>
-            <div class="row">
-                <div class="col"></div>
-                <div class="col-md-auto"></div>
-    <!-- pause main content card -->
-
-
-
-
-    <!-- Secondary Menu -->
-    <div class="container-fluid my-3 py-3">
-    <div class="row mb-5">
-      <div class="col-lg-3">
-        <div class="card position-sticky top-1">
-          <ul class="nav flex-column bg-white border-radius-lg p-3">
-            <li class="nav-item secondary-nav">
-              <a class="nav-link text-dark d-flex" data-scroll="" href="#organization">
-                <i class="material-symbols-rounded text-lg me-2">house</i>
-                <span class="text-sm">Organization</span>
-              </a>
-            </li>
-            <li class="nav-item secondary-nav">
-              <a class="nav-link text-dark d-flex" data-scroll="" href="#email-config">
-                <i class="material-symbols-rounded text-lg me-2">mail</i>
-                <span class="text-sm">Email Configuration</span>
-              </a>
-            </li>
-            <li class="nav-item secondary-nav pt-2">
-              <a class="nav-link text-dark d-flex" data-scroll="" href="#additional-settings">
-                <i class="material-symbols-rounded text-lg me-2">tune</i>
-                <span class="text-sm">Additional Settings</span>
-              </a>
-            </li>
-          </ul>
+<div class="ui-page-head"><h1>Settings</h1></div>
+{% macro tile(label, hint, name, endpoint) %}<li><a class="ui-row" href="{{ url_for('routes.' ~ endpoint) }}"><span><span class="ui-title">{{ label }}</span><span class="ui-sub">{{ hint }}</span></span>{{ icon('chevron_right') }}</a></li>{% endmacro %}
+<div class="ui-two">
+  <div class="ui-stack">
+    <section class="ui-card" id="organization" aria-labelledby="org-h">
+      <div class="ui-card-head"><h2 id="org-h">Organization</h2></div>
+      <form class="ui-card-body" method="POST" action="{{ url_for('routes.organization', organization_id=organization.id) }}">
+        {{ form.csrf_token }}
+        <div class="mb-3">{{ form.organization_name.label() }}{{ form.organization_name(class="form-control") }}</div>
+        <div class="mb-3">{{ form.site_version.label() }}{{ form.site_version(class="form-control") }}</div>
+        {{ form.submit(class="btn btn-primary") }}
+      </form>
+    </section>
+    <section class="ui-card" id="email-config" aria-labelledby="mail-h">
+      <div class="ui-card-head"><h2 id="mail-h">Email</h2><p>The mail server that sends notifications. Use TLS (port 587) or SSL (port 465), not both.</p></div>
+      <form class="ui-card-body" method="POST" action="{{ url_for('routes.email_config') }}">
+        <input type="hidden" name="csrf_token" value="{{ email_form.csrf_token._value() }}">
+        <div class="row g-3">
+          <div class="col-sm-8">{{ email_form.mail_server.label() }}{{ email_form.mail_server(class="form-control", placeholder="smtp.example.com") }}</div>
+          <div class="col-sm-4">{{ email_form.mail_port.label() }}{{ email_form.mail_port(class="form-control", placeholder="587 or 465") }}</div>
+          <div class="col-sm-6">{{ email_form.mail_username.label() }}{{ email_form.mail_username(class="form-control", placeholder="sender@example.com", autocomplete="off") }}</div>
+          <div class="col-sm-6">{{ email_form.mail_password.label() }}{{ email_form.mail_password(class="form-control", placeholder="Leave blank to keep the current one", autocomplete="new-password") }}</div>
+          <div class="col-12">{{ email_form.mail_default_sender.label() }}{{ email_form.mail_default_sender(class="form-control", placeholder="sender@example.com") }}</div>
         </div>
+        <div class="d-flex gap-4 my-3">
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="mail_use_tls" name="mail_use_tls" {% if email_form.mail_use_tls.data %}checked{% endif %}><label class="form-check-label" for="mail_use_tls">Use TLS (STARTTLS)</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="mail_use_ssl" name="mail_use_ssl" {% if email_form.mail_use_ssl.data %}checked{% endif %}><label class="form-check-label" for="mail_use_ssl">Use SSL</label></div>
+        </div>
+        {{ email_form.submit_email(class="btn btn-primary") }}
+      </form>
+      <div class="ui-card-body ui-divided">
+        <label for="testRecipient">Send a test email to</label>
+        <div class="ui-listbar mb-0"><input type="email" id="testRecipient" class="form-control ui-grow" placeholder="recipient@example.com"><button type="button" class="btn btn-outline-secondary" id="sendTestEmail">Send test</button></div>
+        <div id="testEmailResult" class="alert mt-3" role="status" hidden></div>
       </div>
-      <div class="col-lg-9 mt-lg-0 mt-4">
-    <!-- END Secondary Menu -->
-
-
-    <!-- Profile Card --> 
-    <div class="card card-body px-4">
-      <div class="row justify-content-center align-items-center" id="organization">
-
-    <!-- General Settings form -->
-    <div class="card-body align-items-center">
-        <div class="container-md align-items-center">
-            <h3 class="bg-gradient-main custom-title-card px-3">
-            <span class="text-white">General Settings</span></h3>
-            <form method="POST" action="{{ url_for('routes.organization', organization_id=organization.id) }}">
-              {{ form.csrf_token }}
-                <div class="mb-3 pt-4">
-                    {{ form.organization_name.label(class="form-label") }}
-                    {{ form.organization_name(class="form-control") }}
-                </div>
-                <div class="mb-3">
-                    {{ form.site_version.label(class="form-label") }}
-                    {{ form.site_version(class="form-control") }}
-                </div>
-                <div class="input-group input-group-outline justify-content-end gap-2">
-                    {{ form.submit(class="btn bg-gradient-main add-table-button shadow-dark") }}
-                    <a type="button" class="btn reset-button-box shadow-dark" href="{{ url_for('routes.organization') }}">Cancel</a>
-                </div>
-            </form>
-        </div>
-    </div>
-    <!-- End General Settings form -->
-
-    <hr class="mx-4">
-
-    <!-- Email Configuration form -->
-    <div class="card-body align-items-center" id="email-config">
-        <div class="container-md align-items-center"></div>
-            <h3 class="bg-gradient-main custom-title-card px-3">
-            <span class="text-white">Email Configuration</span></h3>
-            <p class="text-sm text-muted mb-3 pt-4">Configure the SMTP settings used to send ticket notifications. TLS and SSL are mutually exclusive — use TLS (port 587) or SSL (port 465), not both.</p>
-            <form method="POST" action="{{ url_for('routes.email_config') }}">
-              {{ email_form.csrf_token }}
-                <div class="row">
-                    <div class="col-md-8">
-                        <div class="mb-3">
-                            {{ email_form.mail_server.label(class="form-label") }}
-                            {{ email_form.mail_server(class="form-control", placeholder="e.g. smtp.gmail.com") }}
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="mb-3">
-                            {{ email_form.mail_port.label(class="form-label") }}
-                            {{ email_form.mail_port(class="form-control", placeholder="e.g. 587 or 465") }}
-                        </div>
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            {{ email_form.mail_username.label(class="form-label") }}
-                            {{ email_form.mail_username(class="form-control", placeholder="sender@example.com") }}
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            {{ email_form.mail_password.label(class="form-label") }}
-                            {{ email_form.mail_password(class="form-control", placeholder="Leave blank to keep existing password") }}
-                        </div>
-                    </div>
-                </div>
-                <div class="mb-3">
-                    {{ email_form.mail_default_sender.label(class="form-label") }}
-                    {{ email_form.mail_default_sender(class="form-control", placeholder="sender@example.com") }}
-                </div>
-                <div class="d-flex gap-4 my-3">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="mail_use_tls"
-                            name="mail_use_tls" {% if email_form.mail_use_tls.data %}checked{% endif %}>
-                        <label class="form-check-label" for="mail_use_tls">Use TLS (STARTTLS)</label>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="mail_use_ssl"
-                            name="mail_use_ssl" {% if email_form.mail_use_ssl.data %}checked{% endif %}>
-                        <label class="form-check-label" for="mail_use_ssl">Use SSL</label>
-                    </div>
-                </div>
-                <div class="input-group input-group-outline justify-content-end gap-2">
-                    {{ email_form.submit_email(class="btn bg-gradient-main add-table-button shadow-dark px-3") }}
-                    <a type="button" class="btn reset-button-box shadow-dark" href="{{ url_for('routes.organization') }}">Cancel</a>
-                </div>
-            </form>
-        </div>
-    </div>
-    <!-- End Email Configuration form -->
-
-    <hr class="mx-4">
-
-    <!-- Test Email -->
-    <div class="card-body align-items-center" >
-        <div class="container-md align-items-center">
-            <h3 class="bg-gradient-main custom-title-card px-3">
-            <span class="text-white">Send Test Email</h3>
-            <p class="text-sm text-muted mb-3 pt-4">Verify your SMTP configuration by sending a test email.</p>
-            <div class="row">
-                <div class="col-md-8">
-                    <div class="mb-3">
-                        <label class="form-label" for="testRecipient">Recipient Email</label>
-                        <input type="email" id="testRecipient" class="form-control " placeholder="recipient@example.com">
-                    </div>
-                    <button type="button" class="btn bg-gradient-main add-table-button shadow-dark" id="sendTestEmail">Send Test Email</button>
-                </div>
-            </div>
-            <div id="testEmailResult" class="mt-2" style="display:none;"></div>
-        </div>
-    </div>
-    <!-- End Test Email -->
-
-    <hr class="mx-4">
-
-    <!-- Additional Settings -->
-    <div class="card-body align-items-center">
-        <div class="container-md align-items-center" id="additional-settings">
-            <h3 class="bg-gradient-main custom-title-card px-3">
-            <span class="text-white">Additional Settings</span></h3>
-            <p class="text-sm text-muted mb-3 pt-4">Other admin tools that don't fit above.</p>
-            <div class="row">
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.upload_users') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Bulk Upload Users</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">upload_file</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.inspection_cycles') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Inspection Cycles</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">event_repeat</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.inspection_templates') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Inspection Templates</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">checklist</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.categories') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Categories</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">label</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.priorities') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Priorities</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">priority_high</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.notifications') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Notifications</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">notifications</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.notification_preferences') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">Notification Preferences</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">notifications_active</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-xl-3 col-md-4 col-sm-6 mb-4">
-                    <a href="{{ url_for('routes.sla_rules') }}">
-                        <div class="small-cards-dashboard card">
-                            <div class="card-header p-2 ps-3">
-                                <div class="d-flex justify-content-between">
-                                    <div><p class="text-sm mb-0">SLA Rules</p></div>
-                                    <div class="icon icon-md icon-shape text-center"><i class="material-symbols-rounded opacity-10">rule</i></div>
-                                </div>
-                            </div>
-                        </div>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-    <!-- End Additional Settings -->
-
-
-
-
-
-
-<!-- continue main content card -->
+    </section>
+  </div>
+  <section class="ui-card" id="additional-settings" aria-labelledby="more-h">
+    <div class="ui-card-head"><h2 id="more-h">More settings</h2></div>
+    <ul class="ui-list">
+      {{ tile('Categories', 'Types of work people can choose', 'label', 'categories') }}
+      {{ tile('Priorities', 'Urgency levels', 'priority_high', 'priorities') }}
+      {{ tile('Response targets', 'How fast each priority should be handled', 'rule', 'sla_rules') }}
+      {{ tile('Inspection templates', 'Checklists for inspections', 'checklist', 'inspection_templates') }}
+      {{ tile('Inspection cycles', 'Yearly facilities audits', 'event_repeat', 'inspection_cycles') }}
+      {{ tile('Announcements', 'Messages shown to everyone', 'campaign', 'notifications') }}
+      {{ tile('Bulk upload users and sites', 'CSV files or a scheduled FTP import', 'upload_file', 'upload_users') }}
+    </ul>
+  </section>
 </div>
-</div>
-</div>
-</div>
-<!-- End main content card -->
-
+{% endblock %}
+{% block scripts %}
 <script nonce="{{ g.csp_nonce }}">
 document.getElementById('sendTestEmail').addEventListener('click', function () {
-    var recipient = document.getElementById('testRecipient').value.trim();
-    var resultDiv = document.getElementById('testEmailResult');
-
-    if (!recipient) {
-        resultDiv.style.display = 'block';
-        resultDiv.innerHTML = '<div class="alert alert-warning">Please enter a recipient email address.</div>';
-        return;
-    }
-
-    var btn = this;
-    btn.disabled = true;
-    btn.textContent = 'Sending…';
-    resultDiv.style.display = 'none';
-
-    var formData = new FormData();
-    formData.append('test_recipient', recipient);
-    formData.append('csrf_token', '{{ email_form.csrf_token._value() }}');
-
-    fetch('{{ url_for("routes.test_email") }}', {
-        method: 'POST',
-        body: formData
-    })
-    .then(function (response) { return response.json(); })
-    .then(function (data) {
-        resultDiv.style.display = 'block';
-        if (data.success) {
-            resultDiv.innerHTML = '<div class="alert alert-success">' + data.message + '</div>';
-        } else {
-            resultDiv.innerHTML = '<div class="alert alert-danger">' + data.message + '</div>';
-        }
-    })
-    .catch(function (err) {
-        resultDiv.style.display = 'block';
-        resultDiv.innerHTML = '<div class="alert alert-danger">An unexpected error occurred.</div>';
-    })
-    .finally(function () {
-        btn.disabled = false;
-        btn.textContent = 'Send Test Email';
-    });
+  var btn = this, box = document.getElementById('testEmailResult'), to = document.getElementById('testRecipient').value.trim();
+  function say(kind, text) { box.hidden = false; box.className = 'alert mt-3 alert-' + kind; box.textContent = text; }
+  if (!to) { say('warning', 'Enter an email address first.'); return; }
+  btn.disabled = true; btn.textContent = 'Sending…';
+  var data = new FormData();
+  data.append('test_recipient', to);
+  data.append('csrf_token', {{ email_form.csrf_token._value()|tojson }});
+  fetch({{ url_for('routes.test_email')|tojson }}, { method: 'POST', body: data })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { say(d.success ? 'success' : 'danger', d.message); })
+    .catch(function () { say('danger', 'The test email could not be sent.'); })
+    .finally(function () { btn.disabled = false; btn.textContent = 'Send test'; });
 });
 </script>
-
 {% endblock %}

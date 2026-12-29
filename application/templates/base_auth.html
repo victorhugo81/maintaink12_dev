@@ -1,0 +1,24 @@
+{# Shell for pages without navigation: sign in, new password, no access. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Maintaink12</title>
+  {% include 'includes/head.html' %}
+</head>
+<body class="ui ui-auth">
+  <main class="ui-auth-card">
+    <div class="ui-auth-logo"><img src="{{ url_for('static', filename='img/logo.png') }}" alt="Maintaink12" width="200" height="50"></div>
+    <div class="ui-auth-body">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+      <div class="alert alert-{{ category if category in ('danger', 'success', 'info') else 'warning' }}" role="alert">{{ message }}</div>
+      {% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

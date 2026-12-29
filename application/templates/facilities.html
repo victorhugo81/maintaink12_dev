@@ -4,80 +4,35 @@
 {# Same completion-color buckets as dashboard.html's pct_tone/pct_status_label. #}
 {% macro pct_tone(value) %}{% if value is none %}secondary{% elif value >= 90 %}success{% elif value >= 75 %}info{% elif value >= 50 %}warning{% elif value >= 25 %}accent{% else %}danger{% endif %}{% endmacro %}
 {% macro pct_status_label(value) %}{% if value is none %}No Data{% elif value >= 90 %}On Track{% elif value >= 75 %}Nearly There{% elif value >= 50 %}At Risk{% elif value >= 25 %}Behind{% else %}Critical{% endif %}{% endmacro %}
-
-    <!-- main content card -->
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-        <div class="card-header p-0 position-relative mt-n4 z-index-2">
-        <div class="bg-gradient-main custom-title-card">
-          <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">domain</i> {{ current_page_name }}</h2>
+        <div class="ui-page">
+        <div>
+        <div class="ui-page-head">
+          <h1>{{ current_page_name }}</h1>
           </div>
-      <div class="card-body px-4 pb-4">
-            <br>
-    <!-- pause main content card -->
-
-    <!-- search box card -->
-    <div class="search-content-box">
-      <div class="row justify-content-between mb-4">
-          {% if current_user.role_id in [1, 2] %}
-          <div class="col">
-            <label for="site_filter" class="filter-labels text-sm mb-0 text-capitalize">Filter By Site</label>
-            <form method="get" class="d-flex">
-              <input type="hidden" name="status_filter" value="{{ request.args.get('status_filter', '') }}">
-              <select name="site_filter" class="form-select-box form-select" data-autosubmit>
-                  <option value="">All Sites</option>
-                  {% for site in sites %}
-                  <option value="{{ site.id }}" {% if request.args.get('site_filter', '')|int == site.id %}selected{% endif %}>
-                      {{ site.site_name }}
-                  </option>
-                  {% endfor %}
-              </select>
-          </form>
-          </div>
-          {% endif %}
-          <div class="col">
-            <label for="status_filter" class="filter-labels text-sm mb-0 text-capitalize">Filter By Status</label>
-            <form method="get" class="d-flex">
-              <input type="hidden" name="site_filter" value="{{ request.args.get('site_filter', '') }}">
-              <select name="status_filter" class="form-select-box form-select" data-autosubmit>
-                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
-                <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
-                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
-              </select>
-          </form>
-          </div>
+      <div class="ui-card ui-card-body">
+    <form method="get" class="ui-listbar" role="search">
+      {% if current_user.role_id in [1, 2] %}
+      <select name="site_filter" class="form-select" aria-label="Site" data-autosubmit>
+        <option value="">All sites</option>
+        {% for x in sites %}<option value="{{ x.id }}"{% if request.args.get('site_filter', '') == x.id|string %} selected{% endif %}>{{ x.site_name }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <select name="status_filter" class="form-select" aria-label="Status" data-autosubmit>
+        {% for value, text in (('active', 'Active'), ('inactive', 'Inactive'), ('all', 'Active and inactive')) %}<option value="{{ value }}"{% if status_filter == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select>
+      <select name="per_page" class="form-select" aria-label="Rows per page" data-autosubmit>{% for n in (10, 25, 50) %}<option value="{{ n }}"{% if per_page == n %} selected{% endif %}>{{ n }} per page</option>{% endfor %}</select>
+      <noscript><button class="btn btn-outline-secondary">Apply</button></noscript>
+      <div class="d-flex gap-2 flex-wrap ms-auto">
+      {% if current_user.is_admin or current_user.is_tech_role %}<a href="{{ url_for('routes.start_walkthrough') }}" class="btn btn-outline-secondary">Start facilities audit</a>{% endif %}
+      {% if current_user.is_admin %}<a href="{{ url_for('routes.add_facility') }}" class="btn btn-primary">Add facility</a>{% endif %}
       </div>
-    </div>
-    <!-- end search box card -->
+    </form>
 
-            <div class="table-per-page-section">
-            <div class="row row justify-content-between">
-              <div class="col-4">
-                <form method="get" class="d-flex">
-                  <label for="per_page">Items per page: </label>
-                  <select name="per_page" id="per_page" class="per-page-drop"  data-autosubmit>
-                    <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
-                    <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
-                    <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
-                  </select>
-                </form>
-              </div>
-              <div class="col-auto text-end d-flex gap-2">
-              {% if current_user.is_admin or current_user.is_tech_role %}
-              <a href="{{ url_for('routes.start_walkthrough') }}" type="button" class="btn btn-outline-primary add-table-button">
-                <i class="material-symbols-rounded">fact_check</i> Start Facilities Audit
-              </a>
-              {% endif %}
-              {% if current_user.is_admin %}
-              <a href="{{ url_for('routes.add_facility') }}" type="button" class="btn bg-gradient-main add-table-button shadow-dark">Add Facility</a>
-              {% endif %}
-            </div>
-          </div>
-        </div>
 
         {% if not active_cycle %}
-        <p class="text-xs text-secondary mb-3">No active inspection cycle &mdash; facilities audit progress isn't shown below.
+        <p class="ui-sub mb-3">No active inspection cycle &mdash; facilities audit progress isn't shown below.
           {% if current_user.is_admin %}<a href="{{ url_for('routes.add_inspection_cycle') }}">Create one</a>.{% endif %}</p>
         {% endif %}
 
@@ -91,7 +46,7 @@
                 <div class="d-flex justify-content-between align-items-start mb-2">
                   <div>
                     <a href="{{ url_for('routes.edit_facility', facility_id=facility.id) }}"><h6 class="mb-0">{{ facility.name }}</h6></a>
-                    <p class="text-xs text-secondary mb-0">{{ facility.site.site_name }} &middot; {{ facility.facility_type or 'N/A' }}</p>
+                    <p class="ui-sub">{{ facility.site.site_name }} &middot; {{ facility.facility_type or 'N/A' }}</p>
                   </div>
                   <span class="badge {% if facility.is_active %}bg-success{% else %}bg-secondary{% endif %}">
                     {{ 'Active' if facility.is_active else 'Inactive' }}
@@ -102,34 +57,34 @@
                 <div class="d-flex justify-content-between align-items-baseline mb-1">
                   <span class="h4 mb-0 {% if prog.pct is not none and prog.pct >= 90 %}text-success{% elif prog.pct is none or prog.pct < 25 %}text-danger{% else %}text-dark{% endif %}">
                     {% if prog.pct is none %}&mdash;{% else %}{{ prog.pct }}%{% endif %}</span>
-                  <span class="text-xs text-secondary">{{ prog.rooms_inspected }} / {{ prog.rooms_total }} rooms</span>
+                  <span class="ui-sub">{{ prog.rooms_inspected }} / {{ prog.rooms_total }} rooms</span>
                 </div>
-                <div class="progress mb-2" style="height:8px;">
+                <div class="progress mb-2">
                   <div class="progress-bar bg-{{ pct_tone(prog.pct) }}" style="width: {{ prog.pct or 0 }}%;"></div>
                 </div>
-                <div class="d-flex justify-content-between text-xs text-secondary mb-3">
+                <div class="ui-sub d-flex justify-content-between mb-3">
                   <span>{{ prog.issues_open }} Open Issue{{ 's' if prog.issues_open != 1 else '' }}</span>
                   <span class="{{ 'text-danger fw-bold' if prog.critical_count else '' }}">{{ prog.critical_count }} Critical</span>
                   <span class="badge bg-{{ pct_tone(prog.pct) }}">{{ pct_status_label(prog.pct) }}</span>
                 </div>
                 {% else %}
-                <p class="text-xs text-secondary mb-3">Building Code: {{ facility.building_code or 'N/A' }}</p>
+                <p class="ui-sub mb-3">Building Code: {{ facility.building_code or 'N/A' }}</p>
                 {% endif %}
 
                 <div class="d-flex justify-content-end gap-2 mt-auto">
-                <a href="{{ url_for('routes.edit_facility', facility_id=facility.id) }}" class="btn table-button-edit font-weight-bold" aria-label="View facility: {{ facility.name }}">
-                  <i class="material-symbols-rounded position-relative text-lg">{{ 'edit' if current_user.is_admin else 'visibility' }}</i>
+                <a href="{{ url_for('routes.edit_facility', facility_id=facility.id) }}" class="ui-icon-btn" aria-label="View facility: {{ facility.name }}">
+                  <i class="material-symbols-rounded" aria-hidden="true">{{ 'edit' if current_user.is_admin else 'visibility' }}</i>
                 </a>
                 {% if current_user.is_admin and facility.is_active %}
                 <form id="delete-facility-{{ facility.id }}" action="{{ url_for('routes.delete_facility', facility_id=facility.id) }}" method="POST">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="button" class="btn table-button-delete font-weight-bold"
+                  <button type="button" class="ui-icon-btn ui-icon-danger"
                           aria-label="Deactivate facility: {{ facility.name }}"
                           data-bs-toggle="modal"
                           data-bs-target="#deleteConfirmModal"
                           data-confirm-message="Are you sure you want to deactivate the facility &quot;{{ facility.name }}&quot;? Its rooms and history are kept."
                           data-form-id="delete-facility-{{ facility.id }}">
-                    <i class="material-symbols-rounded position-relative text-lg">delete</i>
+                    <i class="material-symbols-rounded" aria-hidden="true">delete</i>
                   </button>
                 </form>
                 {% endif %}
@@ -139,7 +94,7 @@
           </div>
           {% else %}
           <div class="col-12">
-            <p class="text-center text-secondary text-sm py-4">No facilities found.</p>
+            <p class="text-center ui-muted py-4">No facilities found.</p>
           </div>
           {% endfor %}
         </div>
@@ -147,13 +102,9 @@
             <ul class="pagination">
               {{ pagination.links }}
             </ul>
-        <!-- end content table -->
-
-    <!-- continue main content card -->
   </div>
 </div>
 </div>
 </div>
-<!-- End main content card -->
 
 {% endblock %}

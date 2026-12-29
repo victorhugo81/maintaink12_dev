@@ -1,0 +1,35 @@
+{# Opened with Ctrl+K / Cmd+K or the search box; filled by app.js #}
+{% from 'includes/ui.html' import icon %}
+{% set staff = current_user.is_tech_role or current_user.is_admin %}
+<dialog class="ui-palette" id="palette" aria-label="Search and go to" data-search-url="{{ url_for('routes.search_suggest') }}">
+  <div class="ui-palette-box">{{ icon('search') }}<input type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search records or type an action" placeholder="Search records or type an action" autocomplete="off">
+    <button type="button" class="ui-icon-btn" data-palette-close aria-label="Close">{{ icon('close') }}</button></div>
+  <ul id="palette-list" role="listbox" aria-label="Results">
+    {% macro go(label, name, url) %}<li role="option" data-url="{{ url }}">{{ icon(name) }}<span>{{ label }}</span></li>{% endmacro %}
+    {{ go('New work order' if staff else 'Report a problem', 'add', url_for('routes.request_work_order')) }}
+    {{ go('Work orders' if staff else 'My requests', 'build', url_for('routes.work_orders')) }}
+    {% if staff %}
+    {{ go('Overdue work orders', 'schedule', url_for('routes.work_orders', status_filter='open', due_filter='overdue')) }}
+    {{ go('Unassigned work orders', 'person_off', url_for('routes.work_orders', status_filter='open', assigned_filter='unassigned')) }}
+    {{ go('My work', 'assignment_ind', url_for('routes.my_work')) }}
+    {{ go('Calendar', 'calendar_month', url_for('routes.calendar')) }}
+    {{ go('Preventive maintenance', 'event_repeat', url_for('routes.pm_dashboard')) }}
+    {{ go('Inspections', 'checklist', url_for('routes.inspections')) }}
+    {{ go('Parts and stock', 'inventory_2', url_for('routes.parts')) }}
+    {{ go('Low stock', 'production_quantity_limits', url_for('routes.parts', show='low')) }}
+    {{ go('Projects', 'construction', url_for('routes.projects')) }}
+    {{ go('Print QR labels', 'qr_code_2', url_for('routes.labels')) }}
+    {{ go('Reports', 'summarize', url_for('routes.reports_index')) }}
+    {% endif %}
+    {{ go('Facilities', 'domain', url_for('routes.facilities')) }}
+    {{ go('Rooms', 'meeting_room', url_for('routes.rooms')) }}
+    {{ go('Assets', 'precision_manufacturing', url_for('routes.assets')) }}
+    {% if current_user.is_admin %}
+    {{ go('Add user', 'person_add', url_for('routes.add_user')) }}
+    {{ go('Users', 'group', url_for('routes.users')) }}
+    {{ go('Settings', 'settings', url_for('routes.organization')) }}
+    {% endif %}
+    {{ go('My profile', 'badge', url_for('routes.profile')) }}
+  </ul>
+  <p class="ui-palette-note" role="status"></p>
+</dialog>

@@ -22,12 +22,14 @@ def _like(query_text):
     return f'%{query_text}%'
 
 
-def _search_work_orders(like, site_ids):
+def _search_work_orders(like, site_ids, requester_id=None):
     from application.models import WorkOrder
     q = WorkOrder.query.filter(
         WorkOrder.wo_number.ilike(like) | WorkOrder.title.ilike(like) | WorkOrder.description.ilike(like))
     if site_ids:
         q = q.filter(WorkOrder.site_id.in_(site_ids))
+    if requester_id:
+        q = q.filter((WorkOrder.requester_id == requester_id) | (WorkOrder.assigned_to_id == requester_id))
     rows = q.order_by(WorkOrder.created_at.desc()).limit(RESULTS_PER_TYPE).all()
     return [{'title': f'{wo.wo_number} — {wo.title}', 'subtitle': f'{wo.status} · {wo.location_label}',
             'endpoint': 'routes.edit_work_order', 'params': {'work_order_id': wo.id}} for wo in rows]
@@ -99,24 +101,35 @@ def _search_users(like, site_ids, include_users):
             'endpoint': 'routes.edit_user', 'params': {'user_id': user.id}} for user in rows]
 
 
-def global_search(query_text, site_ids=None, include_users=False):
+def _search_parts(like):
+    from application.models import Part
+    rows = Part.query.filter(Part.is_active.is_(True)).filter(
+        Part.name.ilike(like) | Part.part_number.ilike(like)).order_by(Part.name).limit(RESULTS_PER_TYPE).all()
+    return [{'title': part.name, 'subtitle': part.part_number,
+            'endpoint': 'routes.edit_part', 'params': {'part_id': part.id}} for part in rows]
+
+
+def global_search(query_text, site_ids=None, include_users=False, requester_id=None):
     """
     Returns [(group_label, [{'title','subtitle','endpoint','params'}...]), ...]
     with empty groups omitted; [] if the query is shorter than
     MIN_QUERY_LENGTH. site_ids=None means unrestricted (Admin/Specialist);
     a list restricts every site-scoped entity type to those sites.
+    requester_id is for School Staff: only their own work orders, and no
+    parts, vendors or projects, because they cannot open the others.
     """
     q = (query_text or '').strip()
     if len(q) < MIN_QUERY_LENGTH:
         return []
     like = _like(q)
     groups = [
-        ('Work Orders', _search_work_orders(like, site_ids)),
+        ('Work Orders', _search_work_orders(like, site_ids, requester_id)),
         ('Facilities', _search_facilities(like, site_ids)),
         ('Rooms', _search_rooms(like, site_ids)),
         ('Assets', _search_assets(like, site_ids)),
-        ('Vendors', _search_vendors(like)),
-        ('Projects', _search_projects(like, site_ids)),
+        ('Parts', [] if requester_id else _search_parts(like)),
+        ('Vendors', [] if requester_id else _search_vendors(like)),
+        ('Projects', [] if requester_id else _search_projects(like, site_ids)),
         ('Users', _search_users(like, site_ids, include_users)),
     ]
     return [(label, rows) for label, rows in groups if rows]

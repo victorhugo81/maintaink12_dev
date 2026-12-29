@@ -131,6 +131,7 @@ def create_app(config_name=None):
 
     # Register blueprint
     from application.routes import routes_blueprint
+    from application import tool_routes  # noqa: F401  (adds its pages to the same blueprint)
     app.register_blueprint(routes_blueprint)
 
     # Audit log (Phase 12): importing registers the Session flush listeners once.

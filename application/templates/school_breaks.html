@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% block content %}
+<div class="ui-medium">
+<div class="ui-page-head"><div><h1>School breaks and closures</h1><p>Shown on the calendar, so larger jobs can be planned while buildings are empty.</p></div></div>
+<div class="ui-card">
+  <form method="post" class="ui-card-body">
+    {{ form.hidden_tag() }}
+    <div class="wo-add mt-0">
+      {% for f in (form.name, form.kind, form.start_date, form.end_date, form.site_id) %}<div>{{ f.label }}{{ f(class='form-select' if f.type == 'SelectField' else 'form-control') }}</div>{% endfor %}
+      {{ form.submit(class='btn btn-primary') }}
+    </div>
+  </form>
+  {% if closures %}
+  <table class="ui-table ui-cards-auto">
+    <thead><tr><th>Name</th><th>Type</th><th>Dates</th><th>Site</th><th><span class="visually-hidden">Remove</span></th></tr></thead>
+    <tbody>{% for c in closures %}<tr><td>{{ c.name }}</td><td>{{ c.kind }}</td>
+      <td>{{ c.start_date.strftime('%b %-d, %Y') }}{% if c.end_date != c.start_date %} to {{ c.end_date.strftime('%b %-d, %Y') }}{% endif %}</td>
+      <td>{{ c.site.site_name if c.site else 'Every site' }}</td>
+      <td class="num"><form id="delete-closure-{{ c.id }}" method="post" action="{{ url_for('routes.delete_school_break', closure_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="button" class="ui-icon-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmModal" data-confirm-message="Remove {{ c.name }} from the calendar?" data-form-id="delete-closure-{{ c.id }}" aria-label="Remove {{ c.name }}">{{ icon('delete') }}</button></form></td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<div class="ui-empty"><strong>No breaks yet</strong>Add winter break, holidays and other days without students.</div>{% endif %}
+</div>
+</div>
+{% endblock %}

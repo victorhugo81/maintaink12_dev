@@ -1,34 +1,33 @@
 {% extends 'base.html' %}
 {% block content %}
-
-<!-- main content card -->
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main custom-title-card">
-                    <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">meeting_room</i> Room {{ room.room_number }}</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Room {{ room.room_number }}</h1>
+                    {% if current_user.role_id in [1, 2, 3] %}<a class="btn btn-outline-secondary" href="{{ url_for('routes.labels', kind='room', only=room.id) }}">Print label</a>{% endif %}
+                    <a class="btn btn-outline-secondary" href="{{ url_for('routes.scan', kind='room', place_id=room.id) }}">Open work here</a>
                 </div>
-                <div class="card-body px-0 pb-2">
-                    <br>
-                    <div class="container-fluid my-3 py-3">
+                <div>
+                    <div class="ui-record">
                         <form id="room-form" method="POST" action="{{ url_for('routes.edit_room', room_id=room.id) }}" enctype="multipart/form-data">
                             {{ form.hidden_tag() }}
 
                             <div class="row mb-5">
                                 <div class="col-lg-3">
-                                    <div class="card position-sticky top-1">
-                                        <ul class="nav flex-column bg-white border-radius-lg p-3">
+                                    <div class="card ui-jump">
+                                        <ul class="nav flex-column p-3">
                                             <li class="nav-item">
-                                                <a class="nav-link text-dark d-flex" data-scroll="" href="#roomdetails">
-                                                    <i class="material-symbols-rounded text-lg me-2">info</i>
-                                                    <span class="text-sm">Room Details</span>
+                                                <a class="nav-link" href="#roomdetails">
+                                                    <i class="material-symbols-rounded me-2" aria-hidden="true">info</i>
+                                                    <span>Room details</span>
                                                 </a>
                                             </li>
                                             <li class="nav-item pt-2">
-                                                <a class="nav-link text-dark d-flex" data-scroll="" href="#roomattachments">
-                                                    <i class="material-symbols-rounded text-lg me-2">attach_file</i>
-                                                    <span class="text-sm">Attachments</span>
+                                                <a class="nav-link" href="#roomattachments">
+                                                    <i class="material-symbols-rounded me-2" aria-hidden="true">attach_file</i>
+                                                    <span>Attachments</span>
                                                 </a>
                                             </li>
                                             {% if current_user.is_admin %}
@@ -45,16 +44,16 @@
                                 </div>
 
                                 <div class="col-lg-9 mt-lg-0 mt-4">
-                                    <div class="ticket-content-box" id="roomdetails">
-                                        <h3>Room Details</h3><br>
+                                    <div class="ui-well" id="roomdetails">
+                                        <h3>Room details</h3>
                                         <div class="row g-3">
                                             <div class="col-12 col-sm-6 col-lg-4">
                                                 {{ form.facility_id.label(class="form-label") }}
-                                                {{ form.facility_id(class="form-select-box form-select", disabled=not current_user.is_admin) }}
+                                                {{ form.facility_id(class="form-select", disabled=not current_user.is_admin) }}
                                             </div>
                                             <div class="col-12 col-sm-6 col-lg-4">
                                                 {{ form.floor_id.label(class="form-label") }}
-                                                {{ form.floor_id(class="form-select-box form-select", disabled=not current_user.is_admin) }}
+                                                {{ form.floor_id(class="form-select", disabled=not current_user.is_admin) }}
                                             </div>
                                             <div class="col-12 col-sm-6 col-lg-4">
                                                 {{ form.room_number.label(class="form-label") }}
@@ -84,33 +83,33 @@
                                     </div>
 
                                     <!-- Attachments Section -->
-                                    <div class="ticket-content-box" id="roomattachments">
+                                    <div class="ui-well" id="roomattachments">
                                         <div class="row justify-content-center align-items-center">
-                                            <h3>Attachment Files</h3><br>
+                                            <h3>Attachment files</h3>
                                             <div class="col-sm" style="padding-left: 25px;">
                                                 {% if current_user.is_admin %}
-                                                <div class="input-group-outline my-3">
-                                                    <label for="attachment" class="form-label">Attach Photo/Document:</label><br>
+                                                <div class="my-3">
+                                                    <label for="attachment" class="form-label">Attach photo/document:</label><br>
                                                     <input type="file" name="attachment" id="attachment" class="form-control" accept="image/jpeg,image/png,application/pdf">
                                                 </div>
                                                 <hr>
                                                 {% endif %}
 
                                                 {% for attachment in room.attachments %}
-                                                <div class="input-group-outline my-3" id="room-attachment-container-{{ attachment.id }}">
+                                                <div class="my-3" id="room-attachment-container-{{ attachment.id }}">
                                                     <span class="me-2">{{ attachment.attach_file }}</span>
                                                     <a href="{{ url_for('routes.download_room_attachment', attachment_id=attachment.id) }}" class="btn btn-dark btn-sm me-2">
-                                                        <i class="material-symbols-rounded">download</i> Download
+                                                        <i class="material-symbols-rounded" aria-hidden="true">download</i> Download
                                                     </a>
                                                     {% if current_user.is_admin %}
                                                     <button type="button" class="btn btn-sm btn-danger delete-room-attachment-btn" data-attachment-id="{{ attachment.id }}">
-                                                        <i class="material-symbols-rounded text-lg align-middle">delete</i> Delete
+                                                        <i class="material-symbols-rounded align-middle" aria-hidden="true">delete</i> Delete
                                                     </button>
                                                     {% endif %}
                                                     <hr>
                                                 </div>
                                                 {% else %}
-                                                <p class="text-secondary text-sm">No attachments yet.</p>
+                                                <p class="ui-muted">No attachments yet.</p>
                                                 {% endfor %}
                                             </div>
                                         </div>
@@ -119,13 +118,13 @@
                             </div>
 
                             {% if current_user.is_admin %}
-                            <div class="input-group input-group-outline justify-content-end gap-2">
-                                {{ form.submit(class="btn bg-gradient-main") }}
-                                <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.rooms') }}">Back</a>
+                            <div class="input-group justify-content-end gap-2">
+                                {{ form.submit(class="btn btn-primary") }}
+                                <a class="btn btn-outline-secondary" href="{{ url_for('routes.rooms') }}">Back</a>
                             </div>
                             {% else %}
-                            <div class="input-group input-group-outline justify-content-end gap-2">
-                                <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.rooms') }}">Back</a>
+                            <div class="input-group justify-content-end gap-2">
+                                <a class="btn btn-outline-secondary" href="{{ url_for('routes.rooms') }}">Back</a>
                             </div>
                             {% endif %}
                         </form>

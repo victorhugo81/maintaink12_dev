@@ -17,6 +17,10 @@ the past (the job didn't run for a while), exactly ONE work order is still
 generated, and next_due_date is advanced cycle-by-cycle from its original
 value until it lands in the future — this fast-forwards the cadence without
 generating a backlog of one work order per missed cycle.
+
+Meters: a plan may also be due every N run hours, miles, and so on. That is
+checked when a reading is saved (check_meter), not by the nightly job, since
+nothing else can change it. Whichever trigger comes first restarts both.
 """
 import calendar
 from datetime import date, datetime, timedelta, timezone
@@ -87,8 +91,7 @@ def generate_due_work_orders(today=None, user=None):
     Commits on success.
     """
     from main import db
-    from application.models import MaintenancePlan, MaintenanceSchedule, WorkOrder
-    from application import workflow
+    from application.models import MaintenancePlan, MaintenanceSchedule
 
     today = today or datetime.now(timezone.utc).date()
     created_work_orders = []
@@ -105,44 +108,98 @@ def generate_due_work_orders(today=None, user=None):
     )
 
     for sched in due_schedules:
-        plan = sched.plan
-        asset = sched.asset
-        if not asset.is_active:
-            continue
-
-        due_date = sched.next_due_date
-        wo = WorkOrder(
-            site_id=asset.site_id,
-            facility_id=asset.facility_id,
-            room_id=asset.room_id,
-            asset_id=asset.id,
-            title=f"PM: {plan.name} — {asset.asset_tag}",
-            description=plan.description,
-            source=workflow.SOURCE_PM,
-            status=workflow.OPEN,
-            priority_id=plan.priority_id,
-            category_id=plan.category_id,
-            assigned_to_id=plan.assigned_to_id,
-            assigned_team=plan.assigned_team,
-            due_date=due_date,
-            maintenance_plan_id=plan.id,
-        )
-        db.session.add(wo)
-        db.session.flush()
-        wo.assign_number()
-        workflow.record_initial_status(wo, user)
-
-        sched.last_work_order_id = wo.id
-        sched.last_generated_at = datetime.now(timezone.utc)
-        next_date = next_due_after(due_date, plan)
-        while next_date <= today:
-            next_date = next_due_after(next_date, plan)
-        sched.next_due_date = next_date
-
-        created_work_orders.append(wo)
+        if sched.asset.is_active:
+            created_work_orders.append(_generate(sched, sched.next_due_date, today, user))
 
     db.session.commit()
     return created_work_orders
+
+
+def _generate(sched, due_date, today, user, note=None):
+    """One work order for one schedule, which then moves on to its next cycle
+    (date and meter). Does not commit."""
+    from main import db
+    from application.models import WorkOrder
+    from application import workflow
+
+    plan, asset = sched.plan, sched.asset
+    wo = WorkOrder(
+        site_id=asset.site_id,
+        facility_id=asset.facility_id,
+        room_id=asset.room_id,
+        asset_id=asset.id,
+        title=f"PM: {plan.name} — {asset.asset_tag}",
+        description='\n\n'.join(text for text in (note, plan.description) if text) or None,
+        source=workflow.SOURCE_PM,
+        status=workflow.OPEN,
+        priority_id=plan.priority_id,
+        category_id=plan.category_id,
+        assigned_to_id=plan.assigned_to_id,
+        assigned_team=plan.assigned_team,
+        due_date=due_date,
+        maintenance_plan_id=plan.id,
+    )
+    db.session.add(wo)
+    db.session.flush()
+    wo.assign_number()
+    workflow.record_initial_status(wo, user)
+
+    sched.last_work_order_id = wo.id
+    sched.last_generated_at = datetime.now(timezone.utc)
+    next_date = next_due_after(due_date, plan)
+    while next_date <= today:
+        next_date = next_due_after(next_date, plan)
+    sched.next_due_date = next_date
+    meter = _meter_for(sched)
+    sched.next_meter_value = meter.value + plan.meter_interval if meter else None
+    return wo
+
+
+def _meter_for(sched):
+    """The asset's meter this schedule follows, once it has a reading."""
+    from application.models import AssetMeter
+    if not (sched.plan.meter_kind and sched.plan.meter_interval):
+        return None
+    meter = AssetMeter.query.filter_by(asset_id=sched.asset_id, kind=sched.plan.meter_kind).first()
+    return meter if meter and meter.value is not None else None
+
+
+def restart_meter(plan):
+    """Count from today's readings after the plan's meter rule changed."""
+    from main import db
+    db.session.flush()
+    for sched in plan.schedules:
+        meter = _meter_for(sched)
+        sched.next_meter_value = meter.value + plan.meter_interval if meter else None
+
+
+def check_meter(meter, today=None, user=None, restart=False):
+    """
+    Call after a reading is saved. Generates a work order, due today, for every
+    active plan whose meter interval has been reached. The first reading a plan
+    sees only sets where it counts from, and so does `restart` (a new meter).
+    Many intervals at once still make one work order, like a late date does.
+    Does not commit. Returns the created work orders.
+    """
+    from application.models import MaintenancePlan, MaintenanceSchedule
+
+    today = today or datetime.now(timezone.utc).date()
+    if not meter.asset.is_active:
+        return []
+    plans = MaintenancePlan.query.filter_by(is_active=True, meter_kind=meter.kind).filter(
+        (MaintenancePlan.asset_id == meter.asset_id) | (MaintenancePlan.asset_type_id == meter.asset.asset_type_id)).all()
+    created = []
+    for plan in plans:
+        if not plan.meter_interval:
+            continue
+        _ensure_schedules(plan, today)
+        sched = MaintenanceSchedule.query.filter_by(maintenance_plan_id=plan.id, asset_id=meter.asset_id).first()
+        if sched.next_meter_value is None or restart:
+            sched.next_meter_value = meter.value + plan.meter_interval
+        elif meter.value >= sched.next_meter_value:
+            created.append(_generate(sched, today, today, user,
+                                     note=f'{meter.kind} reached {meter.value:,.1f} {meter.unit}.'))
+    return created
 
 
 def dashboard_buckets(schedules, today=None):

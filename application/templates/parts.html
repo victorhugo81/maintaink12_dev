@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% block content %}
+<div class="ui-page-head"><h1>Parts</h1>
+  {% if manages %}<a class="btn btn-outline-secondary" href="{{ url_for('routes.stock_locations') }}">{{ icon('shelves') }}Locations</a><a class="btn btn-primary" href="{{ url_for('routes.add_part') }}">{{ icon('add') }}New part</a>{% endif %}
+</div>
+<div class="ui-card">
+  <nav class="ui-tabs" aria-label="Views">{% for key, label in [('', 'In use'), ('low', 'Low stock'), ('inactive', 'Inactive')] %}<a href="{{ url_for('routes.parts', show=key or none, place=place) }}"{% if show == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <form method="get" class="ui-filters" role="search" aria-label="Filter parts">
+    {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    <input type="search" class="form-control ui-grow" name="search" value="{{ search }}" placeholder="Name or number" aria-label="Search by name or number">
+    <select name="place" class="form-select{% if place %} is-set{% endif %}" aria-label="Location" data-autosubmit><option value="">Every location</option>{% for p in places %}<option value="{{ p.id }}"{% if p.id == place %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+  </form>
+  {% if rows %}
+  <table class="ui-table ui-cards-auto">
+    <thead><tr><th>Part</th><th>In stock</th><th>Where</th><th>Cost</th><th>Preferred vendor</th></tr></thead>
+    <tbody>{% for r in rows %}
+    <tr data-href="{{ url_for('routes.edit_part', part_id=r.part.id) }}">
+      <td><a class="ui-title" href="{{ url_for('routes.edit_part', part_id=r.part.id) }}">{{ r.part.name }}</a><span class="ui-sub">{{ r.part.part_number }}</span></td>
+      <td>{{ in_units(r.total, r.part) }}{% if r.low %} <span class="ui-pill ui-pill-wait">Low</span>{% endif %}</td>
+      <td>{% for s in r.stock if s.quantity or s.min_level %}<span class="d-block{% if s.is_low %} ui-late{% endif %}">{{ s.location.name }}: {{ number(s.quantity) }}{% if s.min_level %} <small class="d-inline ui-muted">min {{ number(s.min_level) }}</small>{% endif %}</span>{% else %}<span class="ui-muted">None in stock</span>{% endfor %}</td>
+      <td>${{ '{:,.2f}'.format(r.part.unit_cost) }}</td>
+      <td>{{ r.part.vendor.name if r.part.vendor else '' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}
+  <div class="ui-empty">{% if search or place %}<strong>No parts match</strong>Try another name or location.{% elif show == 'low' %}<strong>Nothing is running low</strong>Parts at or below their minimum show up here.{% elif show %}<strong>No inactive parts</strong>{% else %}<strong>No parts yet</strong>{{ 'Add the parts you keep, then say how many you have and where.' if manages else 'A Specialist or Admin can add them.' }}{% if manages %}<br><a class="btn btn-primary" href="{{ url_for('routes.add_part') }}">New part</a>{% endif %}{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}

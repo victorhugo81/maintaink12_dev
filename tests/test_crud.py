@@ -135,8 +135,8 @@ class TestSites:
     def test_site_details_loads_for_admin(self, admin_client):
         r = admin_client.get('/site_details/1')
         assert r.status_code == 200
-        assert b'Facility Health Score' in r.data
-        assert b'Work Orders by Status' in r.data
+        assert b'Facility health score' in r.data
+        assert b'Work orders by status' in r.data
 
     def test_site_details_work_order_status_counts(self, app, admin_client):
         with app.app_context():
@@ -208,6 +208,20 @@ class TestSites:
         r_closed = admin_client.get('/work_orders?status_filter=closed')
         assert b'Filter Test Closed WO' in r_closed.data
         assert b'Filter Test Pending WO' not in r_closed.data
+
+    def test_site_details_menu_link(self, admin_client):
+        body = admin_client.get('/').get_data(as_text=True)
+        assert 'href="/site_details"' in body
+        r = admin_client.get('/site_details')
+        assert r.status_code == 302 and '/site_details/' in r.location
+        assert admin_client.get('/site_details?site_id=1').location.endswith('/site_details/1')
+        assert admin_client.get(r.location).status_code == 200
+
+    def test_site_details_menu_link_goes_to_own_site(self, user_client):
+        assert 'href="/site_details"' in user_client.get('/').get_data(as_text=True)
+        r = user_client.get('/site_details')
+        assert r.location.endswith('/site_details/1')
+        assert 'name="site_id"' not in user_client.get(r.location).get_data(as_text=True)
 
     def test_site_details_loads_for_own_site_user(self, user_client):
         r = user_client.get('/site_details/1')

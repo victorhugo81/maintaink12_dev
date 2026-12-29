@@ -1,0 +1,26 @@
+{# One entry on the calendar or workload view, and the dialog behind it (planner.js). #}
+{% from 'includes/ui.html' import icon %}
+{% macro plan_item(i, kinds, full=False) %}
+<a class="cal-item cal-{{ i.kind }}{% if i.done %} is-done{% elif i.late %} is-late{% endif %}" href="{{ url_for(i.endpoint, **i.params) }}"
+   draggable="{{ 'true' if i.movable else 'false' }}" data-plan-item data-kind="{{ i.kind }}" data-id="{{ i.id }}" data-date="{{ i.day.isoformat() if i.day else '' }}"
+   data-person="{{ i.person.id if i.person else 0 }}" data-title="{{ i.title }}"
+   data-info="{{ [i.number, i.where, i.state, i.person.get_full_name() if i.person else 'Unassigned', ('Due ' ~ i.due.strftime('%b %-d')) if i.due else '']|select|join(' · ') }}"{% if i.movable %} data-movable{% endif %}>
+  {{ icon('check' if i.done else ('schedule' if i.late else kinds[i.kind][1])) }}<span>{{ i.title }}<span class="visually-hidden">, {{ kinds[i.kind][0] }}{% if i.late %}, late{% elif i.done %}, done{% endif %}</span>{% if full %}<small>{{ [i.number, i.where, i.person.get_full_name() if i.person else '']|select|join(' · ') }}</small>{% endif %}</span></a>
+{% endmacro %}
+
+{% macro plan_dialog(page, people=None) %}
+<dialog class="ui-dialog" id="plan-dialog" aria-labelledby="plan-title">
+  <form method="post" action="{{ url_for('routes.move_planned_item') }}" data-untracked>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="page" value="{{ page }}"><input type="hidden" name="back" value="{{ request.query_string.decode() }}">
+    <input type="hidden" name="kind"><input type="hidden" name="id">
+    <h2 id="plan-title"></h2>
+    <p class="ui-muted" data-plan-info></p>
+    <div data-plan-move><label for="plan-date">Plan for</label><input type="date" class="form-control" id="plan-date" name="date">
+      <small class="ui-muted" data-plan-hint="work">The due date does not change.</small>
+      <small class="ui-muted" data-plan-hint="pm" hidden>Later dates follow from this one.</small></div>
+    {% if people is not none %}<div data-plan-move><label for="plan-person">Assigned to</label><select class="form-select" id="plan-person" name="person"><option value="0">Nobody</option>{% for v, t in people %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="ui-dialog-bar"><button type="button" class="btn btn-link" data-plan-close>Cancel</button><a class="btn btn-outline-secondary" data-plan-open href="#">Open</a><button class="btn btn-primary" data-plan-move>Save</button></div>
+  </form>
+</dialog>
+{% endmacro %}

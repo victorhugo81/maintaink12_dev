@@ -5,58 +5,24 @@
 (function () {
   var data = window.MO_DASHBOARD || {};
   var charts = data.charts || {};
-  var primary = getComputedStyle(document.documentElement).getPropertyValue('--bs-main-color-primary').trim() || '#F3794C';
-  var palette = [primary, '#0F766E', '#7C3AED', '#DC2626', '#0891B2', '#4F46E5', '#16A34A', '#64748B', '#A855F7', '#334155', '#94A3B8'];
+  var primary = getComputedStyle(document.documentElement).getPropertyValue('--bs-main-color-primary').trim() || '#083D5D';
+  var palette = [primary, '#4F93B8', '#C2703D', '#7A8894', '#2F7D5B', '#B3CFDF', '#8A4B08', '#9B6A9E', '#5B6F1F', '#16212B'];
+
+  var css = getComputedStyle(document.documentElement);
+  function token(name) { return css.getPropertyValue(name).trim(); }
+  var line = token('--line'), ink = token('--muted');
+  if (window.Chart && Chart.defaults) { Chart.defaults.color = ink; }
 
   var axisOpts = {
-    y: { beginAtZero: true, grid: { color: '#e5e5e5', borderDash: [4, 4], drawTicks: false }, ticks: { color: '#737373', padding: 8, font: { size: 11 } } },
-    x: { grid: { display: false }, ticks: { color: '#737373', padding: 8, font: { size: 11 }, autoSkip: true, maxRotation: 45 } }
+    y: { beginAtZero: true, grid: { color: line, borderDash: [4, 4], drawTicks: false }, ticks: { color: ink, padding: 8, font: { size: 11 }, precision: 0 } },
+    x: { grid: { display: false }, ticks: { color: ink, padding: 8, font: { size: 11 }, autoSkip: true, maxRotation: 45 } }
   };
-
-  // Keep gauge thresholds consistent across district health and progress.
-  function gaugeColor(val) {
-    if (val >= 80) { return '#15803D'; }
-    if (val >= 65) { return '#2563EB'; }
-    if (val >= 45) { return '#D97706'; }
-    return '#B91C1C';
-  }
-
-  function buildGauge(canvas, spec) {
-    var rawValue = spec.datasets[0] && spec.datasets[0].data[0];
-    var hasValue = rawValue !== null && rawValue !== undefined && Number.isFinite(Number(rawValue));
-    var val = hasValue ? Math.max(0, Math.min(100, Number(rawValue))) : 0;
-    var displayValue = hasValue ? Math.round(val) + '%' : 'N/A';
-    var remainingColor = '#E2E8F0';
-    new Chart(canvas.getContext('2d'), {
-      type: 'doughnut',
-      data: { datasets: [{ data: [val, 100 - val], backgroundColor: [hasValue ? gaugeColor(val) : remainingColor, remainingColor], borderWidth: 0 }] },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        circumference: 270, rotation: 225, cutout: '78%',
-        plugins: { legend: { display: false }, tooltip: { enabled: false } }
-      },
-      plugins: [{
-        id: 'gaugeCenterText',
-        afterDraw: function (chart) {
-          var ctx = chart.ctx, w = chart.width, h = chart.height;
-          ctx.save();
-          ctx.font = '700 ' + Math.round(h * 0.17) + 'px Inter, sans-serif';
-          ctx.fillStyle = '#0F172A';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(displayValue, w / 2, h / 2 + h * 0.06);
-          ctx.restore();
-        }
-      }]
-    });
-  }
 
   function build(canvas) {
     var key = canvas.getAttribute('data-chart');
     var spec = charts[key];
     if (!spec) { return; }
     var type = canvas.getAttribute('data-type') || 'bar';
-    if (type === 'gauge') { buildGauge(canvas, spec); return; }
     var multi = spec.datasets.length > 1;
     var datasets = spec.datasets.map(function (ds, i) {
       var color = palette[i % palette.length];

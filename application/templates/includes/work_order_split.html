@@ -1,0 +1,47 @@
+{# Work order list beside the details of one. app.js swaps the panel without a full page load. #}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, due, assignee %}
+<div class="wo-split">
+  <ul class="wo-split-list" aria-label="Work orders">
+    {% for wo in work_orders %}
+    <li><a href="{{ url_for('routes.work_orders', **dict(row_args, open=wo.id)) }}" data-full="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}" data-split-link{% if selected and wo.id == selected.id %} aria-current="true"{% endif %}>
+      <strong>{{ wo.title }}</strong>
+      <span class="ui-sub">{{ wo.wo_number }} · {{ wo.facility.name if wo.facility else wo.site.site_name }}{% if wo.room %}, room {{ wo.room.room_number }}{% endif %}</span>
+      <span class="wo-split-meta">{{ status_pill(wo.status) }}{{ priority_tag(wo.priority) }}<span>{{ due(wo.due_date, today, wo.status not in terminal_statuses) }}</span></span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  <section class="wo-split-panel" id="split-panel" aria-label="Selected work order" tabindex="-1">
+    {% if selected %}
+    {% set wo = selected %}
+    <div class="ui-page-head">
+      <div><h2>{{ wo.title }}</h2><div class="wo-meta">{{ status_pill(wo.status) }}{{ priority_tag(wo.priority) }}<span>{{ wo.wo_number }}</span></div></div>
+      <a class="btn btn-outline-secondary" href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}">{{ icon('open_in_full') }}Open</a>
+    </div>
+    {% if wo.description %}<p class="wo-text">{{ wo.description }}</p>{% else %}<p class="ui-muted">No description.</p>{% endif %}
+    <dl class="ui-facts">
+      <div><dt>Location</dt><dd>{{ wo.location_label }}</dd></div>
+      <div><dt>Assigned to</dt><dd>{{ assignee(wo) }}</dd></div>
+      <div><dt>Due</dt><dd>{{ due(wo.due_date, today, wo.status not in terminal_statuses) }}</dd></div>
+      <div><dt>Requested by</dt><dd>{{ wo.requester.get_full_name() if wo.requester else 'No requester' }}</dd></div>
+      {% if wo.asset %}<div><dt>Asset</dt><dd>{{ wo.asset.asset_tag }} {{ wo.asset.name }}</dd></div>{% endif %}
+    </dl>
+    {% if staff %}
+    <form class="wo-add" method="post" action="{{ url_for('routes.bulk_update_work_orders') }}" data-untracked>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ids" value="{{ wo.id }}">
+      <input type="hidden" name="back" value="{{ url_for('routes.work_orders', **dict(row_args, open=wo.id)).split('?')[1] }}">
+      <div><label for="split-person">Assign to</label><select id="split-person" name="assigned_to_id" class="form-select"><option value="">No change</option><option value="0">Nobody</option>{% for v, t in bulk_options.assignees if v != wo.assigned_to_id %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
+      <div><label for="split-priority">Priority</label><select id="split-priority" name="priority_id" class="form-select"><option value="">No change</option>{% for v, t in bulk_options.priorities if v != wo.priority_id %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
+      <div><label for="split-status">Status</label><select id="split-status" name="status" class="form-select"><option value="">No change</option>{% for s in next_statuses %}<option>{{ s }}</option>{% endfor %}</select></div>
+      <button class="btn btn-primary">Update</button>
+    </form>
+    {% endif %}
+    <h3>Latest activity</h3>
+    <ul class="wo-activity">
+      {% for e in selected_activity|reverse %}
+      <li><div><strong>{{ e.user.get_full_name() if e.user else 'System' }}</strong> <small class="ui-muted">{{ e.at | localtime('%b %-d, %-I:%M %p') }}</small>
+        <p>{% if e.kind == 'comment' %}{{ e.text }}{% elif e.from %}Changed status from {{ e.from }} to {{ e.to }}.{% else %}Opened this work order.{% endif %}</p></div></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>

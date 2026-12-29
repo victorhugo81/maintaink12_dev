@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% block content %}
+<div class="ui-medium">
+<a class="ui-back" href="{{ url_for('routes.parts') }}">{{ icon('arrow_back') }}Parts</a>
+<div class="ui-page-head"><div><h1>Stock locations</h1><p>Technicians use parts from their own site and from places shared by the whole district.</p></div></div>
+<div class="ui-card">
+  <form method="post" class="ui-card-body">{{ form.hidden_tag() }}<div class="wo-add mt-0">
+    <div>{{ form.name.label }}{{ form.name(class='form-control') }}</div><div>{{ form.site_id.label }}{{ form.site_id(class='form-select') }}</div>{{ form.submit(class='btn btn-primary') }}</div></form>
+  {% if places %}<ul class="ui-list ui-divided">{% for p in places %}<li class="ui-row"><span><strong>{{ p.name }}</strong><span class="ui-sub">{{ p.site.site_name if p.site else 'Whole district' }}</span></span>
+    <a href="{{ url_for('routes.parts', place=p.id) }}">{{ held.get(p.id, 0) }} part{{ '' if held.get(p.id, 0) == 1 else 's' }}</a>
+    <form id="delete-place-{{ p.id }}" method="post" action="{{ url_for('routes.delete_stock_location', location_id=p.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="button" class="ui-icon-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmModal" data-confirm-message="Remove {{ p.name }}?" data-form-id="delete-place-{{ p.id }}" aria-label="Remove {{ p.name }}">{{ icon('delete') }}</button></form></li>{% endfor %}</ul>
+  {% else %}<div class="ui-empty"><strong>No locations yet</strong>Add a storeroom, a shelf or a van.</div>{% endif %}
+</div>
+</div>
+{% endblock %}

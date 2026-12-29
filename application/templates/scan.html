@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, due, day %}
+{% block content %}
+<div class="ui-narrow mx-auto mw">
+<div class="ui-page-head"><div><h1>{{ about.title }}</h1><p>{{ [about.sub, about.where]|select|join(' · ') }}</p></div></div>
+<a class="btn btn-primary btn-lg w-100" href="{{ report_url }}">{{ icon('report') }}Report a problem here</a>
+
+{% if kind == 'asset' %}
+<section class="ui-card mt-3"><dl class="ui-card-body ui-facts">
+  <div><dt>Condition</dt><dd>{% with asset = place %}{% include 'includes/condition_badge.html' %}{% endwith %}</dd></div>
+  <div><dt>Type</dt><dd>{{ place.asset_type.name }}</dd></div>
+  {% if place.manufacturer or place.model_number %}<div><dt>Make and model</dt><dd>{{ [place.manufacturer, place.model_number]|select|join(' ') }}</dd></div>{% endif %}
+  {% if staff and place.serial_number %}<div><dt>Serial number</dt><dd>{{ place.serial_number }}</dd></div>{% endif %}
+  {% if not place.is_active %}<div><dt>Status</dt><dd>No longer in use</dd></div>{% endif %}
+</dl></section>
+{% if staff and place.is_active %}<details class="ui-card ui-fold mt-3"><summary><h2>Meter readings</h2>{% if place.meters %}<span>{% for m in place.meters %}{{ number(m.value) }} {{ m.unit }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}{{ icon('expand_more', 'ui-chevron') }}</summary><div class="ui-card-body">{% with asset = place, from_scan = True %}{% include 'includes/meters.html' %}{% endwith %}</div></details>{% endif %}
+{% endif %}
+
+<h2>{{ 'Open work' if staff else 'Your open requests here' }}{% if open_rows %} <span class="ui-muted">{{ total_open if staff else open_rows|length }}</span>{% endif %}</h2>
+{% if open_rows %}
+<ul class="mw-list">{% for wo in open_rows %}<li class="ui-card"><a class="mw-main" href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}"><span class="ui-title">{{ wo.title }}</span><span class="mw-meta">{{ status_pill(wo.status) }}{{ priority_tag(wo.priority) }}<span>{{ due(wo.due_date, today) if wo.due_date else 'Reported ' ~ day(wo.created_at, today) }}</span></span></a></li>{% endfor %}</ul>
+{% if staff and total_open > open_rows|length %}<p class="ui-muted mt-2">Showing the first {{ open_rows|length }}.</p>{% endif %}
+{% elif not others %}<p class="ui-muted">Nothing open here.</p>{% endif %}
+{% if others %}<p class="ui-muted mt-2">{{ others }} other problem{{ ' has' if others == 1 else 's have' }} already been reported here.</p>{% endif %}
+
+{% if past %}
+<h2>{{ 'Finished lately' if staff else 'Your earlier requests here' }}</h2>
+<ul class="ui-card ui-list">{% for wo in past %}<li><a class="ui-row" href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}"><span>{{ wo.title }}<span class="ui-sub">{{ wo.wo_number }} · {{ day(wo.completed_at or wo.created_at, today) }}</span></span>{{ status_pill(wo.status) }}</a></li>{% endfor %}</ul>
+{% endif %}
+<p class="mt-4"><a class="btn btn-outline-secondary" href="{{ full_url }}">All details</a></p>
+</div>
+{% endblock %}

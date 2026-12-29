@@ -27,7 +27,7 @@ services:
         condition: service_healthy
     healthcheck:
       # A static file, because those are exempt from the rate limiter
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/static/css/style.css', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/static/css/app.css', timeout=4)"]
       interval: 30s
       timeout: 5s
       start_period: 30s

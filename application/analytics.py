@@ -379,6 +379,8 @@ def facility_kpis(f, today=None):
         condition[label or 'Unassessed'] = int(count)
         total_assets += int(count)
 
+    avg_condition = db.session.query(func.avg(Asset.condition_score)).filter(*asset_clauses).scalar()
+
     past_life = 0
     life_rows = db.session.query(Asset.install_date, Asset.expected_life_years, AssetType.expected_life_years) \
                           .join(AssetType, Asset.asset_type_id == AssetType.id) \
@@ -402,6 +404,7 @@ def facility_kpis(f, today=None):
         'assets_poor_critical': condition['Poor'] + condition['Critical'],
         'assets_past_expected_life': past_life,
         'condition_distribution': condition,
+        'avg_condition': round(float(avg_condition)) if avg_condition is not None else None,
         'open_issues_by_facility': [(name, int(count)) for name, count in open_by_facility],
     }
 
@@ -817,11 +820,15 @@ def facility_health(facility, stats, today=None):
     return {'score': score, 'factors': factors, 'factor_count': len(available)}
 
 
-def facility_health_scores(f, recurring_groups=(), today=None, facility_ids=None):
+def facility_health_scores(f, recurring_groups=(), today=None, facility_ids=None, cost_within_site=False):
     """
     Health score for every active facility in the filter scope (or just
     `facility_ids`), computed from one GROUP BY per factor — the query count
     doesn't grow with the number of facilities.
+
+    cost_within_site compares each building's cost with the average of its own
+    site instead of everything in scope, so a score doesn't depend on how many
+    sites were asked for.
     """
     from main import db
     from sqlalchemy import func, case
@@ -882,7 +889,19 @@ def facility_health_scores(f, recurring_groups=(), today=None, facility_ids=None
         .outerjoin(CostRecord, CostRecord.work_order_id == WorkOrder.id) \
         .filter(WorkOrder.facility_id.in_(ids), *wo_dated).group_by(WorkOrder.facility_id).all()
     costs = {fid: Decimal(str(total or 0)) for fid, total in cost_rows}
-    district_avg = (sum(costs.values(), Decimal('0')) / len(ids)) if costs else None
+
+    def average_cost(facility_ids_):
+        spent = [costs[i] for i in facility_ids_ if i in costs]
+        return sum(spent, Decimal('0')) / len(facility_ids_) if spent else None
+
+    if cost_within_site:
+        by_site = {}
+        for fac in facilities:
+            by_site.setdefault(fac.site_id, []).append(fac.id)
+        site_avg = {sid: average_cost(members) for sid, members in by_site.items()}
+        avg_cost = {fac.id: site_avg[fac.site_id] for fac in facilities}
+    else:
+        avg_cost = dict.fromkeys(ids, average_cost(ids))
 
     recurring_counts = {}
     for g in recurring_groups:
@@ -900,10 +919,73 @@ def facility_health_scores(f, recurring_groups=(), today=None, facility_ids=None
             'recurring_groups': recurring_counts.get(fac.id, 0),
             'pm_total': pm_total, 'pm_overdue': pm_overdue,
             'inspection_results': results, 'inspection_failures': failures,
-            'maintenance_cost': costs.get(fac.id, Decimal('0')), 'district_avg_cost': district_avg,
+            'maintenance_cost': costs.get(fac.id, Decimal('0')), 'district_avg_cost': avg_cost[fac.id],
         }
         rows.append({'facility': fac, 'health': facility_health(fac, stats, today)})
     rows.sort(key=lambda r: (r['health']['score'] is None, r['health']['score'] or 0))
+    return rows
+
+
+def site_health(site_ids=None, today=None):
+    """
+    {site_id: {'score', 'buildings'}} for every site with an active building.
+    A site's score is the plain average of its buildings' scores. Always this
+    month and unfiltered, so the dashboard and the site page show the same
+    number for a site.
+    """
+    today = today or _today()
+    start, end, _ = date_range('month', today)
+    f = {'start': start, 'end': end, 'site_ids': site_ids}
+    sites = {}
+    for row in facility_health_scores(f, detect_recurring_issues(recurring_rows(f)), today, cost_within_site=True):
+        sites.setdefault(row['facility'].site_id, {'buildings': []})['buildings'].append(row)
+    for site in sites.values():
+        scores = [r['health']['score'] for r in site['buildings'] if r['health']['score'] is not None]
+        site['score'] = round(sum(scores) / len(scores)) if scores else None
+    return sites
+
+
+def asset_group_scores(site_id, today=None, lowest=3):
+    """
+    Average condition of a site's active assets per system: the asset type's
+    category, or the type itself when it has none. Lowest score first, systems
+    without a score last.
+
+    'change' is the difference from a year ago, taken only over assets that
+    already had a score then; None when there are none. 'lowest' lists the
+    assets pulling the score down most.
+    """
+    from main import db
+    from application.models import Asset, AssetType, AssetConditionHistory
+
+    today = today or _today()
+    assets = db.session.query(Asset.id, Asset.name, Asset.install_date, Asset.condition_score, Asset.condition_label,
+                              AssetType.name.label('type_name'), AssetType.category) \
+        .join(AssetType, Asset.asset_type_id == AssetType.id) \
+        .filter(Asset.site_id == site_id, Asset.is_active.is_(True)).order_by(Asset.name, Asset.id).all()
+
+    # Oldest first, so the last score kept per asset is the one in force a year ago.
+    year_ago = today - timedelta(days=365)
+    earlier = dict(db.session.query(AssetConditionHistory.asset_id, AssetConditionHistory.score)
+                   .join(Asset, AssetConditionHistory.asset_id == Asset.id)
+                   .filter(Asset.site_id == site_id, Asset.is_active.is_(True), AssetConditionHistory.assessed_at <= year_ago)
+                   .order_by(AssetConditionHistory.assessed_at, AssetConditionHistory.id).all())
+
+    groups = {}
+    for asset in assets:
+        groups.setdefault((asset.category or '').strip() or asset.type_name, []).append(asset)
+
+    rows = []
+    for name, members in groups.items():
+        scored = sorted((a for a in members if a.condition_score is not None), key=lambda a: a.condition_score)
+        compared = [a for a in scored if a.id in earlier]
+        rows.append({
+            'name': name, 'total': len(members), 'scored': len(scored),
+            'score': round(sum(a.condition_score for a in scored) / len(scored)) if scored else None,
+            'change': round(sum(a.condition_score - earlier[a.id] for a in compared) / len(compared)) if compared else None,
+            'lowest': scored[:lowest],
+        })
+    rows.sort(key=lambda r: (r['score'] is None, r['score'] or 0, r['name']))
     return rows
 
 
@@ -945,17 +1027,20 @@ def build_insights(data, period_label):
     if overdue:
         by_fac = data.get('overdue_by_facility') or []
         tail = f'; {by_fac[0][0]} has the most ({by_fac[0][1]})' if by_fac else ''
-        out.append({'level': 'danger', 'text': f'{overdue} open work order{"s are" if overdue != 1 else " is"} past due{tail}.'})
+        out.append({'level': 'danger', 'text': f'{overdue} open work order{"s are" if overdue != 1 else " is"} past due{tail}.',
+                    'action': 'overdue'})
 
     sla = data.get('sla')
     if sla and sla.get('breach_count'):
         warn_tail = f'; {sla["warning_count"]} more approaching their deadline' if sla.get('warning_count') else ''
         out.append({'level': 'danger',
-                    'text': f'{sla["breach_count"]} work order SLA{"s are" if sla["breach_count"] != 1 else " is"} breached{warn_tail}.'})
+                    'text': f'{sla["breach_count"]} work order SLA{"s are" if sla["breach_count"] != 1 else " is"} breached{warn_tail}.',
+                    'action': 'sla'})
 
     unassigned, total_open = wo.get('unassigned', 0), wo.get('total_open', 0)
     if unassigned and total_open:
-        out.append({'level': 'warning', 'text': f'{unassigned} of {total_open} open work orders are unassigned ({pct(unassigned, total_open)}%).'})
+        out.append({'level': 'warning', 'text': f'{unassigned} of {total_open} open work orders are unassigned ({pct(unassigned, total_open)}%).',
+                    'action': 'unassigned'})
 
     m = data.get('maintenance') or {}
     if (m.get('preventive', 0) + m.get('corrective', 0)) >= 10 and m.get('preventive_pct') is not None:
@@ -973,13 +1058,15 @@ def build_insights(data, period_label):
     poor, past = fac.get('assets_poor_critical', 0), fac.get('assets_past_expected_life', 0)
     if poor or past:
         out.append({'level': 'warning' if poor else 'info',
-                    'text': f'{poor} asset{"s are" if poor != 1 else " is"} in Poor or Critical condition and {past} {"are" if past != 1 else "is"} past expected life.'})
+                    'text': f'{poor} asset{"s are" if poor != 1 else " is"} in Poor or Critical condition and {past} {"are" if past != 1 else "is"} past expected life.',
+                    'action': 'assets'})
 
     recurring = data.get('recurring') or []
     if recurring:
         top_group = recurring[0]
         out.append({'level': 'warning',
-                    'text': f'{len(recurring)} recurring issue{"s" if len(recurring) != 1 else ""} detected {period_label}; most frequent: {top_group["label"]} ({top_group["count"]} work orders).'})
+                    'text': f'{len(recurring)} recurring issue{"s" if len(recurring) != 1 else ""} detected {period_label}; most frequent: {top_group["label"]} ({top_group["count"]} work orders).',
+                    'action': 'recurring'})
 
     cost = data.get('cost') or {}
     if cost.get('both_count', 0) >= 3 and cost.get('both_estimated'):
@@ -1113,6 +1200,20 @@ def _work_order_list(f, today, order='due'):
     return q.limit(LIST_LIMIT).all()
 
 
+def next_work_orders(f, today, limit=8):
+    """Open work for the manager dashboard: overdue and due today first, most
+    urgent priority first within that, then whatever is due soonest."""
+    from main import db
+    from application.models import WorkOrder, Priority
+    pressing = db.case((WorkOrder.due_date <= today, 0), else_=1)
+    return WorkOrder.query.join(Priority, WorkOrder.priority_id == Priority.id).options(
+        db.joinedload(WorkOrder.facility), db.joinedload(WorkOrder.site), db.joinedload(WorkOrder.room),
+        db.joinedload(WorkOrder.assigned_to),
+    ).filter(*_wo_clauses(f, dated=False), WorkOrder.status.in_(workflow.OPEN_STATUSES)).order_by(
+        pressing, Priority.sort_order, WorkOrder.due_date.is_(None), WorkOrder.due_date, WorkOrder.id,
+    ).limit(limit).all()
+
+
 def build_dashboard(view, f, user, today=None):
     """Assemble everything one role view renders. Technician and School
     Staff views pin the filters to the user (assigned_to / requester) and
@@ -1139,7 +1240,6 @@ def build_dashboard(view, f, user, today=None):
         groups = label_recurring_groups(detect_recurring_issues(recurring_rows(f)))
         recurring_ids = set().union(*(g['work_order_ids'] for g in groups)) if groups else set()
         wo['repeat_work_pct'] = pct(len(recurring_ids), wo['created_in_period']) if wo['created_in_period'] else None
-        health = facility_health_scores(f, groups, today)
         sla = sla_summary(f, today)
         by_cat = charts['by_category']
         top_category = (by_cat['labels'][0], by_cat['datasets'][0]['data'][0]) if by_cat['labels'] else None
@@ -1155,11 +1255,9 @@ def build_dashboard(view, f, user, today=None):
         if cycle is None:
             cycle = InspectionCycle.query.filter_by(is_active=True).order_by(InspectionCycle.id.desc()).first()
         progress = inspections_module.inspection_progress(cycle.id if cycle else None, f)
-        issue_health = inspections_module.issue_resolution_health(f)
-        charts['issue_health_gauge'] = {'labels': [], 'datasets': [{'label': 'Issue Resolution', 'data': [issue_health['pct'] or 0]}]}
         data.update({'facility': facility, 'maintenance': maintenance, 'cost': cost, 'charts': charts,
-                     'recurring': groups, 'health': health, 'sla': sla, 'insights': insights,
-                     'progress': progress, 'cycle': cycle, 'issue_health': issue_health})
+                     'recurring': groups, 'site_health': site_health(f['site_ids'], today), 'sla': sla, 'insights': insights,
+                     'progress': progress, 'cycle': cycle})
     elif view == 'technician':
         maintenance = maintenance_kpis({'site_ids': f['site_ids'], 'facility_id': f.get('facility_id'),
                                         'start': f['start'], 'end': f['end']}, today)

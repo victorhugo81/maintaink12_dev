@@ -14,7 +14,7 @@ class TestLogin:
     def test_login_page_loads(self, client):
         r = client.get('/login')
         assert r.status_code == 200
-        assert b'login' in r.data.lower()
+        assert b'sign in' in r.data.lower() and b'name="password"' in r.data
 
     def test_login_success_redirects_to_index(self, client):
         r = client.post('/login', data={
@@ -179,3 +179,21 @@ class TestMustChangePassword:
             u = db.session.get(User, user_id)
             u.must_change_password = False
             db.session.commit()
+
+
+class TestPageAfterLogin:
+    def _login(self, client, target):
+        r = client.post('/login', query_string={'next': target},
+                        data={'email': 'user@test.com', 'password': 'Regular@Password1'})
+        assert r.status_code == 302
+        return r.headers['Location']
+
+    @pytest.mark.parametrize('target', ['/work_orders?status_filter=all', '/scan/room/1', '/profile'])
+    def test_returns_to_a_page_of_this_app(self, client, target):
+        assert self._login(client, target) == target
+
+    @pytest.mark.parametrize('target', [
+        'https://evil.example/', '//evil.example/', '/\\evil.example', '\\\\evil.example', 'javascript:alert(1)',
+        '/\t/evil.example', ' //evil.example', 'evil', '', '/logout', '/login', '/no-such-page', '/work_orders/bulk'])
+    def test_anything_else_opens_the_dashboard(self, client, target):
+        assert self._login(client, target) == '/'

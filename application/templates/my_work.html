@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, due %}
+{% set count = groups.values()|map('length')|sum %}
+
+{% macro post(action, wo) %}<form method="post" action="{{ url_for('routes.' ~ action, work_order_id=wo.id) }}" data-untracked{% if kwargs.get('files') %} enctype="multipart/form-data"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{{ caller() }}</form>{% endmacro %}
+
+{% macro stop_fields(wo) %}
+  {% call post('stop_my_job', wo) %}
+    <div><label for="pause-{{ wo.id }}">Why are you stopping?</label>
+      <select class="form-select" id="pause-{{ wo.id }}" name="status"><option value="">Taking a break, still in progress</option>{% for s in waiting %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></div>
+    <div><label for="pause-note-{{ wo.id }}">Note (optional)</label><input class="form-control" id="pause-note-{{ wo.id }}" name="note" maxlength="255"></div>
+    <button class="btn btn-primary">{{ icon('pause') }}Pause job</button>
+  {% endcall %}
+{% endmacro %}
+
+{% macro job(wo) %}
+{% set mine = timer and timer.work_order_id == wo.id %}
+<li class="ui-card mw-job{% if mine %} is-running{% endif %}" id="job-{{ wo.id }}">
+  <a class="mw-main" href="{{ url_for('routes.edit_work_order', work_order_id=wo.id) }}">
+    <span class="ui-title">{{ wo.title }}</span>
+    <span>{{ icon('location_on') }}{{ wo.facility.name if wo.facility else wo.site.site_name }}{% if wo.room %}, room {{ wo.room.room_number }}{% endif %}</span>
+    {% if wo.asset %}<span>{{ icon('precision_manufacturing') }}{{ wo.asset.asset_tag }} {{ wo.asset.name }}</span>{% endif %}
+    <span class="mw-meta">{{ status_pill(wo.status) }}{{ priority_tag(wo.priority) }}<span>{% if wo.scheduled_date %}Planned {{ wo.scheduled_date.strftime('%b %-d') }}{% else %}{{ due(wo.due_date, today) }}{% endif %}</span></span>
+  </a>
+  {% if wo.description %}<p class="ui-muted">{{ wo.description|truncate(180) }}</p>{% endif %}
+  <div class="mw-actions">
+    {% if mine %}
+    <details><summary class="btn btn-outline-secondary">{{ icon('pause') }}Pause</summary>{{ stop_fields(wo) }}</details>
+    {% else %}
+    {% call post('start_my_job', wo) %}<button class="btn btn-primary">{{ icon('play_arrow') }}{{ 'Start' if wo.status == 'Open' else 'Resume' }}</button>{% endcall %}
+    {% endif %}
+    {% if wo.status == 'In Progress' %}
+    <details><summary class="btn {{ 'btn-primary' if mine else 'btn-outline-secondary' }}">{{ icon('check') }}Complete</summary>
+      {% call post('stop_my_job', wo) %}<input type="hidden" name="status" value="Completed">
+        <div><label for="done-{{ wo.id }}">What did you do?</label><input class="form-control" id="done-{{ wo.id }}" name="note" maxlength="255" value="{{ wo.resolution or '' }}"></div>
+        <button class="btn btn-primary">Mark as completed</button>{% endcall %}</details>
+    {% endif %}
+    <details><summary class="btn btn-outline-secondary">{{ icon('add_a_photo') }}Note or photo{% set n = wo.comments|length + wo.attachments|length %}{% if n %} ({{ n }}){% endif %}</summary>
+      {% call post('add_my_job_note', wo, files=True) %}
+        <div><label for="note-{{ wo.id }}">Note</label><textarea class="form-control" id="note-{{ wo.id }}" name="content" rows="2"></textarea></div>
+        <div><label for="photo-{{ wo.id }}">Photo</label><input type="file" class="form-control" id="photo-{{ wo.id }}" name="photo" accept="image/jpeg,image/png" capture="environment"></div>
+        <button class="btn btn-primary">Add</button>{% endcall %}</details>
+  </div>
+</li>
+{% endmacro %}
+
+{% block content %}
+<div class="ui-narrow mx-auto mw">
+<div class="ui-page-head"><div><h1>My work</h1><p>{{ today.strftime('%A, %B %-d') }}. {{ count }} open job{{ '' if count == 1 else 's' }}.</p></div></div>
+
+{% if timer %}
+<div class="mw-timer" role="status">
+  {{ icon('timer') }}<div><strong data-timer="{{ timer_seconds }}">{{ '%d:%02d:%02d'|format(timer_seconds // 3600, timer_seconds // 60 % 60, timer_seconds % 60) }}</strong>
+    <a href="{{ url_for('routes.edit_work_order', work_order_id=timer.work_order.id) }}">{{ timer.work_order.title }}</a></div>
+  {# Also here, so a timer can be stopped after the job left the list below #}
+  {% call post('stop_my_job', timer.work_order) %}<button class="btn btn-outline-secondary">{{ icon('stop') }}Stop timer</button>{% endcall %}
+</div>
+{% endif %}
+
+{% if inspections %}
+<h2>Inspections due</h2>
+<ul class="mw-list">{% for i in inspections %}<li class="ui-card"><a class="mw-main" href="{{ url_for('routes.edit_inspection', inspection_id=i.id) }}"><span class="ui-title">{{ i.template.name }}</span><span>{{ icon('location_on') }}{{ i.target_label }}</span><span class="mw-meta">{{ due(i.due_date, today) }}</span></a></li>{% endfor %}</ul>
+{% endif %}
+
+{% for key, label in [('late', 'Overdue'), ('today', 'Today'), ('soon', 'Next 7 days')] if groups[key] %}
+<h2>{{ label }} <span class="ui-muted">{{ groups[key]|length }}</span></h2>
+<ul class="mw-list">{% for wo in groups[key] %}{{ job(wo) }}{% endfor %}</ul>
+{% endfor %}
+{% if groups.later %}
+<details class="mw-later"{% if count == groups.later|length %} open{% endif %}><summary><h2>Later or no date <span class="ui-muted">{{ groups.later|length }}</span></h2>{{ icon('expand_more', 'ui-chevron') }}</summary>
+<ul class="mw-list">{% for wo in groups.later %}{{ job(wo) }}{% endfor %}</ul></details>
+{% endif %}
+{% if not count and not inspections %}
+<div class="ui-card ui-empty"><strong>Nothing assigned to you</strong>New jobs show up here as soon as someone assigns them.<br><a class="btn btn-outline-secondary" href="{{ url_for('routes.work_orders', status_filter='open', assigned_filter='unassigned') }}">See unassigned work</a></div>
+{% endif %}
+</div>
+{% endblock %}

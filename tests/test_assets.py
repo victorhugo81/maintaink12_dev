@@ -268,7 +268,7 @@ class TestAssetQR:
         assert r.mimetype == 'image/png'
         assert r.data.startswith(b'\x89PNG')
 
-    def test_qr_url_resolves_to_asset_detail(self, app, admin_client):
+    def test_qr_url_resolves_to_the_assets_scan_page(self, app, admin_client):
         with app.app_context():
             from application.models import Asset
             from application.routes import asset_qr_url
@@ -276,9 +276,9 @@ class TestAssetQR:
             asset = Asset.query.filter_by(asset_tag='HVAC-0001').first()
             with app.test_request_context():
                 encoded = asset_qr_url(asset)
-                expected = url_for('routes.edit_asset', asset_id=asset.id, _external=True)
+                expected = url_for('routes.scan', kind='asset', place_id=asset.id, _external=True)
         assert encoded == expected
-        # The encoded URL is the detail page — fetch its path and confirm it's the asset.
+        # Fetch the encoded path and confirm it's the asset.
         from urllib.parse import urlparse
         r = admin_client.get(urlparse(encoded).path)
         assert r.status_code == 200

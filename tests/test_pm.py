@@ -410,7 +410,7 @@ class TestMaintenanceChecklist:
 
         r = admin_client.get(f'/edit_work_order/{wo_id}')
         assert r.status_code == 200
-        assert b'PM Checklist' in r.data
+        assert b'PM checklist' in r.data
         assert b'Replace air filter' in r.data
         assert b'Check belt tension' in r.data
 

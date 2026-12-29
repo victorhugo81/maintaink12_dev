@@ -3,41 +3,41 @@
 
 <div class="row justify-content-center">
     <div class="col-12 col-lg-7">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3"><i class="material-symbols-rounded opacity-5">fact_check</i> Start Facilities Audit</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Start facilities audit</h1>
                 </div>
             </div>
-            <div class="card-body px-4 pb-4">
-                <p class="text-secondary text-sm">Pick a school/building, a cycle, and a checklist template. One
+            <div class="ui-card ui-card-body">
+                <p class="ui-muted">Pick a school/building, a cycle, and a checklist template. One
                     inspection is created per active room — resuming an in-progress walkthrough just skips rooms
                     already scheduled.</p>
                 <form method="POST">
                     {{ form.hidden_tag() }}
                     <div class="row g-3 mt-2">
                         <div class="col-12 col-sm-6">
-                            {{ form.cycle_id.label(class="form-label") }}
-                            {{ form.cycle_id(class="form-select-box form-select form-select-lg", id="audit-cycle") }}
+                            {{ form.cycle_id.label(for_='audit-cycle', class="form-label") }}
+                            {{ form.cycle_id(class="form-select form-select-lg", id="audit-cycle") }}
                         </div>
                         <div class="col-12 col-sm-6">
-                            {{ form.template_id.label(class="form-label") }}
-                            {{ form.template_id(class="form-select-box form-select form-select-lg", id="audit-template") }}
+                            {{ form.template_id.label(for_='audit-template', class="form-label") }}
+                            {{ form.template_id(class="form-select form-select-lg", id="audit-template") }}
                         </div>
                         <div class="col-12">
-                            {{ form.site_id.label(class="form-label") }}
-                            {{ form.site_id(class="form-select-box form-select form-select-lg", id="audit-site") }}
+                            {{ form.site_id.label(for_='audit-site', class="form-label") }}
+                            {{ form.site_id(class="form-select form-select-lg", id="audit-site") }}
                         </div>
                         <div class="col-12">
-                            {{ form.facility_id.label(class="form-label") }}
-                            {{ form.facility_id(class="form-select-box form-select form-select-lg", id="audit-facility") }}
+                            {{ form.facility_id.label(for_='audit-facility', class="form-label") }}
+                            {{ form.facility_id(class="form-select form-select-lg", id="audit-facility") }}
                         </div>
-                        <p class="text-xs text-secondary mb-0">Only schools/buildings that use the selected Checklist Template and still have a pending audit for the selected Inspection Cycle are listed.</p>
-                        <p class="text-xs fw-bold mb-0" id="pending-count"></p>
-                        <p class="text-xs text-warning mb-0" id="no-eligible-buildings" hidden>No school/building is set up for this Checklist Template yet &mdash; use <a href="{{ url_for('routes.add_inspection') }}">Schedule Inspection</a> to assign it somewhere first.</p>
+                        <p class="ui-sub">Only schools/buildings that use the selected Checklist Template and still have a pending audit for the selected Inspection Cycle are listed.</p>
+                        <p class="fw-bold mb-0" id="pending-count"></p>
+                        <p class="text-warning mb-0" id="no-eligible-buildings" hidden>No school/building is set up for this Checklist Template yet &mdash; use <a href="{{ url_for('routes.add_inspection') }}">Schedule inspection</a> to assign it somewhere first.</p>
                         <div class="col-12 d-grid gap-2 mt-4">
-                            {{ form.submit(class="btn btn-lg bg-gradient-main") }}
-                            <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.inspections') }}">Cancel</a>
+                            {{ form.submit(class="btn btn-lg btn-primary") }}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('routes.inspections') }}">Cancel</a>
                         </div>
                     </div>
                 </form>

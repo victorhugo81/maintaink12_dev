@@ -3,25 +3,19 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="main-card-box card my-4">
-            <div class="card-header p-0 position-relative mt-n4 z-index-2">
-                <div class="bg-gradient-main shadow-dark border-radius-lg pt-4 pb-3">
-                    <h2 class="text-white text-capitalize ps-3">Edit Category</h2>
+        <div class="ui-page">
+            <div>
+                <div class="ui-page-head">
+                    <h1>Edit category</h1>
                 </div>
             </div>
-            <div class="card-body px-4 pb-4">
+            <div class="ui-card ui-card-body">
                 <form method="POST" action="{{ url_for('routes.edit_category', category_id=category.id) }}">
                     {{ form.hidden_tag() }}
-                    <div class="col-12 d-flex justify-content-end align-items-center sticky-top bg-white py-2 mb-4 border-bottom">
-                        <div class="d-flex gap-2 mt-3">
-                            {{ form.submit(class="btn bg-gradient-main") }}
-                            <a class="btn reset-button-box shadow-dark" href="{{ url_for('routes.categories') }}">Back</a>
-                        </div>
-                    </div>
+
                     <div class="row g-3">
                         <div class="col-12 col-sm-6">
-                            <span aria-hidden="true" class="text-danger ms-1">*</span>
-                            {{ form.name.label(class="form-label") }}
+                            {{ form.name.label(class="form-label") }} <span class="ui-req" aria-hidden="true">*</span>
                             {{ form.name(class="form-control") }}
                         </div>
                         <div class="col-12 col-sm-3">
@@ -35,16 +29,22 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="ui-form-bar">
+                        <div class="d-flex gap-2 mt-3">
+                            {{ form.submit(class="btn btn-primary") }}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('routes.categories') }}">Back</a>
+                        </div>
+                    </div>
                 </form>
 
                 <!-- Subcategories: separate form, outside the main one -->
-                <p class="text-uppercase text-sm text-muted fw-bold mb-2 mt-5">Subcategories</p>
-                <hr class="mt-0 mb-3">
+                <h2 class="ui-form-section">Subcategories</h2>
                 {% if category.subcategories %}
-                <table class="table table-sm align-items-left mb-3">
+                <table class="ui-table ui-cards-auto mb-3">
                     <thead><tr>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Name</th>
-                        <th class="text-uppercase text-xxs font-weight-bolder">Status</th>
+                        <th>Name</th>
+                        <th>Status</th>
                         <th></th>
                     </tr></thead>
                     <tbody>
@@ -58,7 +58,7 @@
                                 <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#deleteConfirmModal"
                                         data-confirm-message="Remove subcategory &quot;{{ s.name }}&quot;?"
                                         data-form-id="delete-subcategory-{{ s.id }}">
-                                    <i class="material-symbols-rounded position-relative text-lg">delete</i>
+                                    <i class="material-symbols-rounded" aria-hidden="true">delete</i>
                                 </button>
                             </form>
                         </td>
@@ -67,7 +67,7 @@
                     </tbody>
                 </table>
                 {% else %}
-                <p class="text-secondary text-sm">No subcategories yet.</p>
+                <p class="ui-muted">No subcategories yet.</p>
                 {% endif %}
                 <form method="POST" action="{{ url_for('routes.add_subcategory', category_id=category.id) }}" class="row g-2 align-items-end">
                     {{ sub_form.hidden_tag() }}
@@ -76,7 +76,7 @@
                         {{ sub_form.name(class="form-control", placeholder="e.g. Rooftop Unit") }}
                     </div>
                     <div class="col-auto">
-                        {{ sub_form.submit(class="btn bg-gradient-main") }}
+                        {{ sub_form.submit(class="btn btn-primary") }}
                     </div>
                 </form>
             </div>

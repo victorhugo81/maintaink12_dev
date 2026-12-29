@@ -30,7 +30,7 @@ EVENT_CADENCE = {
     'pm_due': 'day', 'pm_overdue': 'week',
     'inspection_due': 'day', 'inspection_failed': 'once',
     'vendor_contract_expiring': 'week', 'asset_warranty_expiring': 'week',
-    'sla_warning': 'day', 'sla_breach': 'week',
+    'sla_warning': 'day', 'sla_breach': 'week', 'low_stock': 'week',
 }
 
 
@@ -175,6 +175,24 @@ def _notify_asset_warranties(today):
     return count
 
 
+def _notify_low_stock(today):
+    from application.models import Part, PartStock, StockLocation
+    rows = PartStock.query.join(Part).join(StockLocation, PartStock.location_id == StockLocation.id).filter(
+        Part.is_active.is_(True), StockLocation.is_active.is_(True),
+        PartStock.min_level > 0, PartStock.quantity <= PartStock.min_level).all()
+    return sum(notify_low_stock(row, today) for row in rows)
+
+
+def notify_low_stock(row, today=None):
+    """One PartStock at or below its minimum: from the daily sweep, and right
+    away when a change of stock makes it so. Once a week per part and place."""
+    from application.stock import in_units
+    subject = f'Low Stock: {row.part.name}'
+    body = (f'{row.part.name} ({row.part.part_number}) at {row.location.name} is down to {in_units(row.quantity, row.part)}. '
+            f'The minimum is {in_units(row.min_level, row.part)}.')
+    return _dispatch('low_stock', 'part_stock', row.id, staff_recipients(), bucket_key('low_stock', today), subject, body)
+
+
 def _notify_sla(today, now):
     from application.models import WorkOrder, SLARule
     from application import sla as sla_module
@@ -248,6 +266,13 @@ def _shape_notification_row(row):
             return None
         return {'label': f'Warranty: {obj.asset_tag}', 'endpoint': 'routes.edit_asset',
                 'params': {'asset_id': obj.id}, 'sent_at': row.sent_at}
+    if et == 'part_stock':
+        from application.models import PartStock
+        obj = db.session.get(PartStock, row.entity_id)
+        if not obj:
+            return None
+        return {'label': f'Low stock: {obj.part.name}', 'endpoint': 'routes.edit_part',
+                'params': {'part_id': obj.part_id}, 'sent_at': row.sent_at}
     if et.startswith('work_order'):
         from application.models import WorkOrder
         obj = db.session.get(WorkOrder, row.entity_id)
@@ -299,6 +324,7 @@ def run_notification_sweep(today=None, now=None):
         'asset_warranty_expiring': _notify_asset_warranties(today),
         'sla_warning': warn_sent,
         'sla_breach': breach_sent,
+        'low_stock': _notify_low_stock(today),
     }
     db.session.commit()
     return summary

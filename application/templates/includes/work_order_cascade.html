@@ -1,0 +1,55 @@
+<script nonce="{{ g.csp_nonce }}">
+(function () {
+  // Site -> Facility -> Room/Asset cascading, same technique as
+  // new_work_order.html's Site -> Building -> Room. Facility/Room/Asset are
+  // all optional here (unlike new_work_order.html's required Building), so
+  // a non-matching selection resets to its "0" sentinel ("-- None --" /
+  // "-- No room --" / "-- No asset --") rather than jumping to a pick.
+  var facilitySites = {{ facility_sites|tojson }};
+  var roomFacilities = {{ room_facilities|tojson }};
+  var assetFacilities = {{ asset_facilities|tojson }};
+  var siteSelect = document.getElementById('wo-site');
+  var facilitySelect = document.getElementById('wo-facility');
+  var roomSelect = document.getElementById('wo-room');
+  var assetSelect = document.getElementById('wo-asset');
+  if (!siteSelect || !facilitySelect || !roomSelect || !assetSelect) { return; }
+
+  function applyFacilityFilter() {
+    var siteId = parseInt(siteSelect.value, 10);
+    var sawSelected = false;
+    Array.prototype.forEach.call(facilitySelect.options, function (opt) {
+      var isSentinel = opt.value === '0';
+      var match = isSentinel || facilitySites[opt.value] === siteId;
+      opt.hidden = !match;
+      opt.disabled = !match;
+      if (match && opt.selected) { sawSelected = true; }
+    });
+    if (!sawSelected) { facilitySelect.value = '0'; }
+  }
+
+  function applyRoomAndAssetFilter() {
+    var facilityId = parseInt(facilitySelect.value, 10);
+    [[roomSelect, roomFacilities], [assetSelect, assetFacilities]].forEach(function (pair) {
+      var select = pair[0], facilityMap = pair[1];
+      var sawSelected = false;
+      Array.prototype.forEach.call(select.options, function (opt) {
+        var isSentinel = opt.value === '0';
+        var match = isSentinel || facilityMap[opt.value] === facilityId;
+        opt.hidden = !match;
+        opt.disabled = !match;
+        if (match && opt.selected) { sawSelected = true; }
+      });
+      if (!sawSelected) { select.value = '0'; }
+    });
+  }
+
+  siteSelect.addEventListener('change', function () {
+    applyFacilityFilter();
+    applyRoomAndAssetFilter();
+  });
+  facilitySelect.addEventListener('change', applyRoomAndAssetFilter);
+
+  applyFacilityFilter();
+  applyRoomAndAssetFilter();
+})();
+</script>

@@ -1,0 +1,69 @@
+{# Building blocks for every page. #}
+
+{% macro icon(name, cls='') %}<span class="material-symbols-rounded {{ cls }}" aria-hidden="true">{{ name }}</span>{% endmacro %}
+
+{% macro status_pill(status) %}
+{%- set tone = {'Open': 'open', 'In Progress': 'active', 'Completed': 'done', 'Closed': 'done', 'Cancelled': 'off'}.get(status, 'wait') -%}
+<span class="ui-pill ui-pill-{{ tone }}">{{ status }}</span>
+{%- endmacro %}
+
+{# Priorities are editable by admins, so the icon follows the badge color they chose. #}
+{% macro priority_tag(priority) %}
+{%- set shape = {'danger': 'keyboard_double_arrow_up', 'warning': 'keyboard_arrow_up', 'info': 'drag_handle'}.get(priority.color, 'keyboard_arrow_down') -%}
+<span class="ui-priority ui-priority-{{ priority.color }}">{{ icon(shape) }}{{ priority.name }}</span>
+{%- endmacro %}
+
+{% macro day(d, today) %}{{ d.strftime('%b %-d') if d.year == today.year else d.strftime('%b %-d, %Y') }}{% endmacro %}
+
+{% macro due(d, today, open=True) %}
+{%- if not d %}<span class="ui-muted">No due date</span>
+{%- elif open and d < today %}{% set n = (today - d).days %}<span class="ui-late">{{ day(d, today) }}<small>{{ n }} day{{ '' if n == 1 else 's' }} late</small></span>
+{%- elif open and d == today %}<strong>Today</strong>
+{%- else %}{{ day(d, today) }}{% endif -%}
+{% endmacro %}
+
+{% macro assignee(wo) %}{% if wo.assigned_to %}{{ wo.assigned_to.get_full_name() }}{% elif wo.assigned_team %}{{ wo.assigned_team }}{% else %}<span class="ui-muted">Unassigned</span>{% endif %}{% endmacro %}
+
+{# A dial. kind 'score' rates 0-100 on the asset condition scale and names the band;
+   kind 'percent' is plain progress, which is never called good or bad. #}
+{% macro gauge(value, kind='score') %}
+{%- set v = [[value|float, 0]|max, 100]|min if value is not none else none -%}
+{%- set shown = value|round|int if value is not none else none -%}
+<div class="ui-gauge ui-gauge-{{ kind }}">
+  <svg viewBox="0 0 120 106" role="img" aria-label="{% if v is none %}No data{% elif kind == 'percent' %}{{ shown }} percent{% else %}{{ shown }} out of 100{% endif %}">
+    {% if kind == 'score' %}
+    {% for a, b in [(0, 25), (25, 50), (50, 75), (75, 90), (90, 100)] %}<circle class="g-band g-band-{{ loop.index if v is not none else 0 }}" cx="60" cy="60" r="48" pathLength="360" stroke-dasharray="{{ (b - a) * 2.7 - (0 if loop.last else 2.4) }} 360" transform="rotate({{ 135 + a * 2.7 }} 60 60)"/>{% endfor %}
+    {% if v is not none %}<g transform="rotate({{ 135 + v * 2.7 }} 60 60)"><path class="g-halo" d="M98 60H118"/><path class="g-needle" d="M98 60H118"/></g>{% endif %}
+    {% else %}
+    <circle class="g-band g-band-0" cx="60" cy="60" r="48" pathLength="360" stroke-dasharray="270 360" transform="rotate(135 60 60)"/>
+    {% if v %}<circle class="g-band g-band-5" cx="60" cy="60" r="48" pathLength="360" stroke-dasharray="{{ v * 2.7 }} 360" transform="rotate(135 60 60)"/>{% endif %}
+    {% endif %}
+    <text x="60" y="70" text-anchor="middle">{% if v is none %}&ndash;{% else %}{{ shown }}{{ '%' if kind == 'percent' }}{% endif %}</text>
+  </svg>
+  {% if v is none %}<span class="ui-muted">No data</span>{% elif kind == 'score' %}<strong>{{ score_word(shown) }}</strong>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro score_word(n) %}{{ 'Excellent' if n >= 90 else 'Good' if n >= 75 else 'Fair' if n >= 50 else 'Poor' if n >= 25 else 'Critical' }}{% endmacro %}
+
+{% macro score_key() %}
+<ul class="ui-score-key" aria-label="What the scores mean">{% for band, name, range in [(5, 'Excellent', '90–100'), (4, 'Good', '75–89'), (3, 'Fair', '50–74'), (2, 'Poor', '25–49'), (1, 'Critical', '0–24')] %}<li><i class="g-key-{{ band }}" aria-hidden="true"></i>{{ name }} <span>{{ range }}</span></li>{% endfor %}</ul>
+{% endmacro %}
+
+{# A dial with a heading, as a card. Extra content goes in the call block. #}
+{% macro gauge_card(title, value, kind='score', href=None, hint='') %}
+<div class="ui-card ui-gauge-card">
+  <h3>{% if href %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</h3>
+  {{ gauge(value, kind) }}
+  {% if hint %}<p class="ui-sub">{{ hint }}</p>{% endif %}
+  {% if caller %}{{ caller() }}{% endif %}
+</div>
+{% endmacro %}
+
+{% macro stat(label, value, href=None, tone='', hint='') %}
+<{% if href %}a href="{{ href|trim }}"{% else %}div{% endif %} class="ui-stat{% if tone %} ui-stat-{{ tone }}{% endif %}">
+  <span class="ui-stat-label">{{ label }}</span>
+  <span class="ui-stat-value">{% if value is none %}&mdash;{% else %}{{ value }}{% endif %}</span>
+  {% if hint %}<span class="ui-stat-hint">{{ hint }}</span>{% endif %}
+</{{ 'a' if href else 'div' }}>
+{% endmacro %}
