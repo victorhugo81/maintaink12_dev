@@ -257,6 +257,7 @@ Tests use an in-memory SQLite database. To run them on PostgreSQL, point
 - [Architecture and conventions](application/CLAUDE.md): every module in detail
 - [Changelog](CHANGELOG.md)
 
+
 ## License
 
 [GNU General Public License v3](LICENSE)
