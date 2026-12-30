@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'includes/ui.html' import icon, status_pill, priority_tag, assignee %}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, assignee, internal_tag %}
 {% block title %}{{ wo.wo_number }} {{ wo.title }}{% endblock %}
 {% set next_statuses = status_form.new_status.choices|map(attribute=0)|list %}
 
@@ -23,7 +23,7 @@
   <a class="btn btn-outline-secondary" href="{{ url_for('routes.request_work_order') }}">Report another problem</a>
   <a class="btn btn-link" href="{{ url_for('routes.work_orders') }}">{{ 'See all work orders' if manage else 'See my requests' }}</a></div></div>
 {% endif %}
-<a class="ui-back" href="{{ url_for('routes.work_orders') }}">{{ icon('arrow_back') }}{{ 'Work orders' if current_user.role_id in [1, 2, 3] else 'My requests' }}</a>
+<a class="ui-back" href="{{ url_for('routes.work_orders') }}" data-back-to-list>{{ icon('arrow_back') }}{{ 'Work orders' if current_user.role_id in [1, 2, 3] else 'My requests' }}</a>
 <div class="ui-page-head">
   <div>
     <h1>{{ wo.title }}</h1>
@@ -134,8 +134,8 @@
         {% for e in activity %}
         {% set who = e.user.get_full_name() if e.user else ('System' if e.kind == 'status' else 'Unknown') %}
         {% if e.kind == 'comment' %}
-        <li><span class="ui-avatar" aria-hidden="true">{{ e.user.first_name[:1] ~ e.user.last_name[:1] if e.user else '?' }}</span>
-          <div><strong>{{ who }}</strong> <small class="ui-muted">{{ e.at | localtime('%b %-d, %-I:%M %p') }}</small><p>{{ e.text }}</p></div></li>
+        <li{% if e.internal %} class="is-internal"{% endif %}><span class="ui-avatar" aria-hidden="true">{{ e.user.first_name[:1] ~ e.user.last_name[:1] if e.user else '?' }}</span>
+          <div><strong>{{ who }}</strong>{% if e.internal %} {{ internal_tag() }}{% endif %} <small class="ui-muted">{{ e.at | localtime('%b %-d, %-I:%M %p') }}</small><p>{{ e.text }}</p></div></li>
         {% else %}
         <li class="wo-event">{{ icon('sync_alt' if e.from else 'add_circle') }}
           <span>{{ who }} {% if e.from %}changed status from {{ e.from }} to <strong>{{ e.to }}</strong>{% else %}opened this work order{% endif %} <small>{{ e.at | localtime('%b %-d, %-I:%M %p') }}</small>{% if e.text and e.from %}<br>“{{ e.text }}”{% endif %}</span></li>
@@ -147,6 +147,7 @@
       <form class="wo-composer" method="POST" action="{{ url_for('routes.add_work_order_comment', work_order_id=wo.id) }}">
         {{ comment_form.hidden_tag() }}
         {{ comment_form.content(class='form-control', rows=2, placeholder='Write a comment', **{'aria-label': 'Comment'}) }}
+        {% if current_user.role_id in [1, 2, 3] %}<div class="form-check me-auto">{{ comment_form.is_internal(class='form-check-input') }}{{ comment_form.is_internal.label(class='form-check-label') }}</div>{% endif %}
         <button class="btn btn-outline-secondary">Post comment</button>
       </form>
     </section>
@@ -271,7 +272,7 @@
         <div><label for="new_status">New status</label>{{ status_form.new_status(class='form-select') }}</div>
         <div data-for-status="Completed|Closed"><label for="status-resolution">What was done?</label>{{ status_form.resolution(class='form-control', rows=3, id='status-resolution') }}</div>
         <div data-for-status="Completed"><label for="completed_at">Finished on</label><input type="date" class="form-control" name="completed_at" id="completed_at"><small class="ui-muted">Leave empty if it was just now.</small></div>
-        <div><label for="note">Note (optional)</label>{{ status_form.note(class='form-control') }}</div>
+        <div><label for="note">Note (optional{% if wo.requester %}, the requester can see it{% endif %})</label>{{ status_form.note(class='form-control') }}</div>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Update status</button></div>
     </form>

@@ -82,7 +82,22 @@
     <button type="button" class="ui-kbd" data-palette-open aria-label="Open quick search, Control K">Ctrl K</button>
   </form>
   <div class="ui-top-actions">
-    <a class="btn btn-primary ui-hide-phone" href="{{ url_for('routes.request_work_order') }}">{{ icon('add') }}{{ 'New work order' if staff else 'Report a problem' }}</a>
+    {# On the page of a building, room or asset, a new work order starts with that place filled in #}
+    {% set new_url = url_for('routes.request_work_order', **(request.view_args if ep in ('edit_facility', 'edit_room', 'edit_asset') and request.view_args else {})) %}
+    <div class="btn-group ui-hide-phone">
+      <a class="btn btn-primary" href="{{ new_url }}">{{ icon('add') }}{{ 'New work order' if staff else 'Report a problem' }}</a>
+      {% if staff %}
+      <button type="button" class="btn btn-primary ui-create-more" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Create something else">{{ icon('expand_more') }}</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{{ url_for('routes.add_work_order') }}">{{ icon('build') }}Full work order</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('routes.add_inspection') }}">{{ icon('checklist') }}Inspection</a></li>
+        {% if current_user.is_admin %}
+        <li><a class="dropdown-item" href="{{ url_for('routes.add_maintenance_plan') }}">{{ icon('event_repeat') }}Maintenance plan</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('routes.add_project') }}">{{ icon('construction') }}Project</a></li>
+        {% endif %}
+      </ul>
+      {% endif %}
+    </div>
     <div class="dropdown">
       <button type="button" class="ui-icon-btn" id="navNotificationsToggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications{% if nav_notification_count %}, {{ nav_notification_count }} in the last 7 days{% endif %}">
         {{ icon('notifications') }}{% if nav_notification_count %}<span class="ui-count" aria-hidden="true">{{ nav_notification_count }}</span>{% endif %}
@@ -113,8 +128,10 @@
 
 <nav class="ui-tabbar" aria-label="Quick navigation">
   <a href="{{ url_for('routes.index') }}"{% if ep == 'index' %} aria-current="page"{% endif %}>{{ icon('space_dashboard') }}Home</a>
-  <a href="{{ url_for('routes.work_orders') }}"{% if ep in ('work_orders', 'edit_work_order') %} aria-current="page"{% endif %}>{{ icon('build') }}{{ 'Work' if staff else 'Requests' }}</a>
-  <a href="{{ url_for('routes.request_work_order') }}" class="ui-tabbar-new">{{ icon('add') }}{{ 'New' if staff else 'Report' }}</a>
-  {% if staff %}<a href="{{ url_for('routes.my_work') }}"{% if ep == 'my_work' %} aria-current="page"{% endif %}>{{ icon('assignment_ind') }}My work</a>{% endif %}
+  {# Five fit a small phone: technicians get their own jobs, everyone else the list #}
+  {% if current_user.role_id == 3 %}<a href="{{ url_for('routes.my_work') }}"{% if ep == 'my_work' %} aria-current="page"{% endif %}>{{ icon('assignment_ind') }}My work</a>
+  {% else %}<a href="{{ url_for('routes.work_orders') }}"{% if ep in ('work_orders', 'edit_work_order') %} aria-current="page"{% endif %}>{{ icon('build') }}{{ 'Work' if staff else 'Requests' }}</a>{% endif %}
+  <a href="{{ new_url }}" class="ui-tabbar-new">{{ icon('add') }}{{ 'New' if staff else 'Report' }}</a>
+  <a href="{{ url_for('routes.scan_start') }}"{% if ep in ('scan_start', 'scan') %} aria-current="page"{% endif %}>{{ icon('qr_code_scanner') }}Scan</a>
   <button type="button" data-nav-open aria-controls="app-nav" aria-expanded="false">{{ icon('menu') }}Menu</button>
 </nav>

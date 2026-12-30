@@ -9,7 +9,8 @@ Bootstrap and PostgreSQL. It started as a copy of
 ## Features
 
 - **Facilities, rooms and assets** with condition tracking and QR codes
-- **Work orders** with a status workflow, labor and material costs, and vendor assignment
+- **Work orders** with a status workflow, internal comments, saved filters, labor and material costs, and
+  vendor assignment
 - **Preventive maintenance** plans that generate work orders on a schedule
 - **Facilities audits**: checklist-based room-by-room walkthroughs, grouped into yearly
   inspection cycles with completion percentages

@@ -48,7 +48,8 @@ The tabs show open, overdue, finished or all requests. Select one to open it.
 
 You cannot change a request after sending it. Add a comment instead.
 
-If the mail server is set up, you get an email when the status changes or someone comments.
+If the mail server is set up, you get an email when your request is received, when it is assigned, when
+the status changes and when someone comments.
 
 ---
 

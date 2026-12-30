@@ -212,6 +212,7 @@ class WorkOrderStatusForm(FlaskForm):
 
 class WorkOrderCommentForm(FlaskForm):
     content = TextAreaField('Comment', validators=[DataRequired()])
+    is_internal = BooleanField('Internal: only maintenance staff can see this')
     submit = SubmitField('Post comment')
 
 

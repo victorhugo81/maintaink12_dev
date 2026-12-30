@@ -29,6 +29,12 @@ that point forward, not AssistItK12's.
 - Score dials on the site page (site health, asset systems with the change in a year, buildings) and
   on the manager dashboard, with links to the sites that score lowest.
 - "Site details" in the menu under Places and assets, and a site picker on that page.
+- Internal work order comments that only maintenance staff can see.
+- Saved filters on the work order list, shown as tabs.
+- Requesters get an email when their request is received and when it is assigned.
+- A menu beside "New work order" to create an inspection, maintenance plan or project. On the page of a
+  building, room or asset, a new work order starts with that place filled in.
+- Scan page (`/scan`), and a Scan button at the bottom on phones.
 - Instructions for every page, with pictures, in `docs/instructions`.
 - `installation/demo_data.py` fills a new site with invented data to try the app out.
 
@@ -42,6 +48,10 @@ that point forward, not AssistItK12's.
 - An asset's QR code opens the new scan page. Labels already printed keep working.
 - The work order list now shows all unfinished work by default, not only status "Open".
 - On the work order page, comments and status changes are one activity list.
+- The link back from a work order returns to the list with its filters and page. Moving a card on the
+  board keeps the filters.
+- The bar at the bottom on phones shows My work for technicians, and Work for administrators and
+  specialists. The other page is in the menu.
 
 ### Fixed
 - A site without buildings no longer shows the whole district's audit progress on its page.
@@ -64,7 +74,7 @@ that point forward, not AssistItK12's.
   `material-dashboard.js`.
 
 ### Upgrading
-- Four database migrations add tables and columns; no existing data is changed. Docker applies them
+- Five database migrations add tables and columns; no existing data is changed. Docker applies them
   on start. Otherwise run `flask db upgrade`.
 
 ## [0.14.0] - 2026-10-04

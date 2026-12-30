@@ -13,6 +13,8 @@
 <span class="ui-priority ui-priority-{{ priority.color }}">{{ icon(shape) }}{{ priority.name }}</span>
 {%- endmacro %}
 
+{% macro internal_tag() %}<span class="ui-internal">{{ icon('lock') }}Internal</span>{% endmacro %}
+
 {% macro day(d, today) %}{{ d.strftime('%b %-d') if d.year == today.year else d.strftime('%b %-d, %Y') }}{% endmacro %}
 
 {% macro due(d, today, open=True) %}

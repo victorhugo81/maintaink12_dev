@@ -37,7 +37,8 @@
     {% endif %}
     <details><summary class="btn btn-outline-secondary">{{ icon('add_a_photo') }}Note or photo{% set n = wo.comments|length + wo.attachments|length %}{% if n %} ({{ n }}){% endif %}</summary>
       {% call post('add_my_job_note', wo, files=True) %}
-        <div><label for="note-{{ wo.id }}">Note</label><textarea class="form-control" id="note-{{ wo.id }}" name="content" rows="2"></textarea></div>
+        <div><label for="note-{{ wo.id }}">Note</label><textarea class="form-control" id="note-{{ wo.id }}" name="content" rows="2"></textarea>
+          <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="internal-{{ wo.id }}" name="is_internal"><label class="form-check-label" for="internal-{{ wo.id }}">Internal: only maintenance staff can see this note</label></div></div>
         <div><label for="photo-{{ wo.id }}">Photo</label><input type="file" class="form-control" id="photo-{{ wo.id }}" name="photo" accept="image/jpeg,image/png" capture="environment"></div>
         <button class="btn btn-primary">Add</button>{% endcall %}</details>
   </div>

@@ -175,6 +175,12 @@ Planning and field tools (redesign phase 5). Routes are in application/tool_rout
 
 Bulk changes (`POST /work_orders/bulk`, at most BULK_LIMIT): permission is checked for every selected work order before anything changes, and status goes through workflow.apply_transition. Work orders that cannot take the change are skipped and reported.
 
-Migrations: the four `a1c0de…` files were tested on PostgreSQL and SQLite, up and down; MySQL was not tested. New databases are built by `db.create_all()` and stamped, so a model change needs both the model and a migration.
+Internal comments: `WorkOrderComment.is_internal`. Read comments for display only through `_work_order_activity()`, which leaves internal ones out for role 4. Emails are decided in `_work_order_messages()` (email_utils.py); an internal comment never goes to the requester. When sending about several work orders, use `send_work_order_notifications()`, which opens one mail connection.
+
+Saved filters: model SavedFilter, routes `/work_orders/filters`. `_list_query()` decides which list fields are kept and in what order; a new list filter must be added to `LIST_FILTERS`.
+
+Scan page: `/scan` (static/js/scan.js) uses the browser's own BarcodeDetector, which iPhones lack; they are told to use the camera app. It is the only page whose Permissions-Policy allows the camera.
+
+Migrations: the five `a1c0de…` files were tested on PostgreSQL and SQLite, up and down; MySQL was not tested. New databases are built by `db.create_all()` and stamped, so a model change needs both the model and a migration.
 
 Work order list: `status_filter` defaults to `open`, meaning every unfinished status; the exact status is `Open`, capitalized. Dashboard tiles link to this list, and tests/test_redesign.py follows those links and compares the counts, so change `wo_url` in dashboard.html and the filters in `work_orders()` together.

@@ -5,10 +5,10 @@ from flask_paginate import Pagination, get_page_args
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
-from .models import User, Role, Site, Notification, Organization, BulkUploadLog, Facility, Floor, Room, FacilityAttachment, RoomAttachment, AssetType, Asset, AssetConditionHistory, AssetAttachment, condition_label_for_score, CONDITION_SCALE, Priority, Category, Subcategory, WorkOrder, WorkOrderComment, WorkOrderAttachment, WorkOrderStatusHistory, MaintenancePlan, MaintenanceSchedule, MaintenanceChecklistItem, WorkOrderChecklistResult, InspectionTemplate, InspectionItem, InspectionQuestionPreset, Inspection, InspectionResult, INSPECTION_RESULTS, InspectionCycle, InspectionAttachment, Vendor, WorkOrderMaterial, WorkOrderLabor, CostRecord, Project, ProjectTask, ProjectTaskDependency, ProjectCost, ProjectDocument, PROJECT_STATUSES, PROJECT_TASK_STATUSES, SLARule, NotificationPreference, NotificationLog, NOTIFICATION_EVENTS, NOTIFICATION_EVENT_LABELS, CsvImportLog, AuditLog, METER_KINDS
+from .models import User, Role, Site, Notification, Organization, BulkUploadLog, Facility, Floor, Room, FacilityAttachment, RoomAttachment, AssetType, Asset, AssetConditionHistory, AssetAttachment, condition_label_for_score, CONDITION_SCALE, Priority, Category, Subcategory, WorkOrder, WorkOrderComment, SavedFilter, WorkOrderAttachment, WorkOrderStatusHistory, MaintenancePlan, MaintenanceSchedule, MaintenanceChecklistItem, WorkOrderChecklistResult, InspectionTemplate, InspectionItem, InspectionQuestionPreset, Inspection, InspectionResult, INSPECTION_RESULTS, InspectionCycle, InspectionAttachment, Vendor, WorkOrderMaterial, WorkOrderLabor, CostRecord, Project, ProjectTask, ProjectTaskDependency, ProjectCost, ProjectDocument, PROJECT_STATUSES, PROJECT_TASK_STATUSES, SLARule, NotificationPreference, NotificationLog, NOTIFICATION_EVENTS, NOTIFICATION_EVENT_LABELS, CsvImportLog, AuditLog, METER_KINDS
 from .forms import LoginForm, UserForm, RoleForm, SiteForm, NotificationForm, OrganizationForm, EmailConfigForm, FacilityForm, FloorForm, RoomForm, AssetTypeForm, AssetForm, AssetConditionForm, PriorityForm, CategoryForm, SubcategoryForm, WorkOrderRequestForm, WorkOrderForm, WorkOrderStatusForm, WorkOrderCommentForm, MaintenancePlanForm, MaintenanceChecklistItemForm, InspectionTemplateForm, InspectionItemForm, InspectionQuestionPresetForm, InspectionForm, InspectionResultsForm, InspectionResultItemForm, InspectionCycleForm, StartWalkthroughForm, VendorForm, WorkOrderLaborForm, WorkOrderMaterialForm, CostRecordForm, ProjectForm, ProjectTaskForm, ProjectTaskDependencyForm, ProjectCostForm, ProjectVendorForm, AssetRiskFieldsForm, SLARuleForm, NotificationPreferenceForm, CsvImportUploadForm, UsePartForm
 from .utils import validate_password, validate_file_upload, encrypt_mail_password, decrypt_mail_password, hash_email, get_app_version
-from .email_utils import send_temp_password_email, send_password_updated_email, send_work_order_notification
+from .email_utils import send_temp_password_email, send_password_updated_email, send_work_order_notification, send_work_order_notifications
 from . import workflow
 from .workflow import WorkflowError
 from . import pm
@@ -28,6 +28,7 @@ from . import csv_import as csv_import_module
 from main import db, login_manager, mail, limiter, scheduler
 from flask_mail import Message
 from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qsl, urlencode
 import time, os, re, csv, logging, secrets, ftplib, io, socket
 import qrcode
 from sqlalchemy.sql import func
@@ -172,7 +173,7 @@ def is_tech_role():
     if not current_user.is_authenticated or current_user.role_id not in [2, 3]:  # Assuming 2 = Specialist, 3 = Technician
         abort(403)
 
-PERSONAL_TABLES = ('notification_preference', 'notification_log', 'audit_log')
+PERSONAL_TABLES = ('notification_preference', 'notification_log', 'audit_log', 'saved_filter')
 
 
 def records_using(row, ignore=()):
@@ -849,6 +850,7 @@ def delete_user(user_id):
 
     NotificationPreference.query.filter_by(user_id=user.id).delete()
     NotificationLog.query.filter_by(user_id=user.id).delete()
+    SavedFilter.query.filter_by(user_id=user.id).delete()
     db.session.expire(user)
     db.session.delete(user)
     db.session.commit()
@@ -3279,6 +3281,73 @@ def _work_order_chips(args, options, view, tab_active, search, status_filter, du
             for key, label in active]
 
 
+LIST_FILTERS = ('status_filter', 'due_filter', 'assigned_filter', 'priority_filter', 'category_filter',
+                'site_filter', 'source_filter', 'search')
+SAVED_FILTER_LIMIT = 20
+
+
+def _list_query(args, extra=()):
+    """The work order list's own fields out of `args`, always in the same order,
+    so two lists with the same filters give the same text."""
+    pairs = [(k, (args.get(k) or '').strip()) for k in (*LIST_FILTERS, *extra)]
+    return urlencode([(k, v) for k, v in pairs if v and (k, v) != ('status_filter', 'open')])
+
+
+def _saved_filters(args, view):
+    """This person's saved filters for the tab row, with the open one marked."""
+    now = _list_query(args)
+    rows = []
+    for saved in SavedFilter.query.filter_by(user_id=current_user.id).order_by(SavedFilter.name).all():
+        fields = dict(parse_qsl(saved.filters))
+        if view == 'split':
+            fields['view'] = 'split'
+        rows.append({'id': saved.id, 'name': saved.name, 'active': bool(now) and _list_query(fields) == now,
+                     'url': url_for('routes.work_orders', **fields)})
+    return rows
+
+
+@routes_blueprint.route('/work_orders/filters', methods=['POST'])
+@login_required
+def save_work_order_filter():
+    """Keep the open list's filters under a name. The same name replaces the old one."""
+    args = dict(parse_qsl(request.form.get('back', '')))
+    back = f"{url_for('routes.work_orders')}?{urlencode(args)}"
+    name = ' '.join(request.form.get('name', '').split())
+    query = _list_query(args, extra=('sort', 'dir'))
+    if not _list_query(args):
+        flash('Choose at least one filter first.', 'warning')
+        return redirect(back)
+    if not name or len(name) > 40:
+        flash('Give the filter a name of up to 40 characters.', 'warning')
+        return redirect(back)
+    if len(query) > 500:
+        flash('This search is too long to save.', 'warning')
+        return redirect(back)
+    mine = SavedFilter.query.filter_by(user_id=current_user.id)
+    saved = mine.filter_by(name=name).first()
+    if saved is None and mine.count() >= SAVED_FILTER_LIMIT:
+        flash(f'You can keep {SAVED_FILTER_LIMIT} saved filters. Delete one first.', 'warning')
+        return redirect(back)
+    if saved is None:
+        saved = SavedFilter(user_id=current_user.id, name=name)
+        db.session.add(saved)
+    saved.filters = query
+    db.session.commit()
+    flash(f'Filter "{name}" saved.', 'success')
+    return redirect(back)
+
+
+@routes_blueprint.route('/work_orders/filters/<int:filter_id>/delete', methods=['POST'])
+@login_required
+def delete_work_order_filter(filter_id):
+    saved = SavedFilter.query.filter_by(id=filter_id, user_id=current_user.id).first_or_404()
+    name = saved.name
+    db.session.delete(saved)
+    db.session.commit()
+    flash(f'Filter "{name}" deleted.', 'warning')
+    return redirect(url_for('routes.work_orders'))
+
+
 @routes_blueprint.route('/work_orders', methods=['GET'])
 @login_required
 def work_orders():
@@ -3437,6 +3506,7 @@ def work_orders():
         priority_options=options['priority_filter'], category_options=options['category_filter'],
         site_options=options['site_filter'], assignee_options=options['assigned_filter'],
         source_options=options['source_filter'], tabs=tabs, chips=chips,
+        saved_filters=_saved_filters(request.args, view) if view != 'board' else [],
         sort=sort, direction=direction, sort_urls={key: sort_url(key) for key in WORK_ORDER_SORTS},
         statuses=workflow.ALL_STATUSES, status_filter=status_filter, search=search,
         today=today, terminal_statuses=workflow.TERMINAL_STATUSES,
@@ -3454,6 +3524,9 @@ def _prefill_location(form):
     asset = db.session.get(Asset, request.args.get('asset_id', 0, type=int))
     facility_id = asset.facility_id if asset else request.args.get('facility_id', type=int)
     room_id = asset.room_id if asset else request.args.get('room_id', type=int)
+    if room_id and not facility_id:
+        only_room = db.session.get(Room, room_id)
+        facility_id = only_room.facility_id if only_room else None
     facility = db.session.get(Facility, facility_id) if facility_id in dict(form.facility_id.choices) else None
     if facility is None:
         return
@@ -3566,6 +3639,7 @@ def request_work_order():
             flash(error, 'danger')
             return redirect(request.url)
         db.session.commit()
+        send_work_order_notification('created', wo)
         flash(f'Request {wo.wo_number} submitted. The M&O team will review it.', 'success')
         return redirect(url_for('routes.edit_work_order', work_order_id=wo.id, submitted=1))
 
@@ -3681,8 +3755,12 @@ def _work_order_checklist_pairs(wo):
 
 # ****************** Work Order detail / edit *******************************
 def _work_order_activity(wo):
-    """Comments and status changes as one list, oldest first."""
-    events = [{'kind': 'comment', 'at': c.created_at, 'user': c.user, 'text': c.content} for c in wo.comments]
+    """Comments and status changes as one list, oldest first. The one place
+    comments are read for display, so internal ones are left out here for
+    everyone who is not maintenance staff."""
+    staff = current_user.role_id in (1, 2, 3)
+    events = [{'kind': 'comment', 'at': c.created_at, 'user': c.user, 'text': c.content, 'internal': c.is_internal}
+              for c in wo.comments if staff or not c.is_internal]
     events += [{'kind': 'status', 'at': h.changed_at, 'user': h.changed_by, 'text': h.note,
                 'from': h.from_status, 'to': h.to_status} for h in reversed(wo.status_history)]
     return sorted(events, key=lambda e: e['at'])
@@ -3962,10 +4040,12 @@ def update_work_order_status_board(work_order_id):
     wo = WorkOrder.query.get_or_404(work_order_id)
     if not can_manage_work_order(wo):
         abort(403)
+    # Keep the filters the board was opened with
+    back = f"{url_for('routes.work_orders')}?{urlencode({**dict(parse_qsl(request.form.get('back', ''))), 'view': 'board'})}"
     new_status = request.form.get('status')
     if new_status not in workflow.allowed_transitions(wo.status):
         flash(f'Cannot move a work order from "{wo.status}" to "{new_status}".', 'danger')
-        return redirect(url_for('routes.work_orders', view='board'))
+        return redirect(back)
 
     old_status = wo.status
     try:
@@ -3973,11 +4053,11 @@ def update_work_order_status_board(work_order_id):
     except WorkflowError as e:
         db.session.rollback()
         flash(str(e), 'danger')
-        return redirect(url_for('routes.work_orders', view='board'))
+        return redirect(back)
     db.session.commit()
     send_work_order_notification('status', wo, old_status=old_status, new_status=wo.status)
     flash(f'{wo.wo_number} moved to {wo.status}.', 'success')
-    return redirect(url_for('routes.work_orders', view='board'))
+    return redirect(back)
 
 
 BULK_LIMIT = 100
@@ -4045,8 +4125,7 @@ def bulk_update_work_orders():
             messages.append(('status', wo, {'old_status': old_status, 'new_status': wo.status}))
     db.session.commit()
 
-    for event_name, wo, details in messages:
-        send_work_order_notification(event_name, wo, **details)
+    send_work_order_notifications(messages)
     if changed:
         flash(f'{changed[0].wo_number} updated.' if len(changed) == 1 else f'{len(changed)} work orders updated.', 'success')
     if skipped:
@@ -4064,11 +4143,13 @@ def add_work_order_comment(work_order_id):
         abort(403)
     form = WorkOrderCommentForm()
     if form.validate_on_submit():
-        db.session.add(WorkOrderComment(work_order_id=wo.id, content=form.content.data, user_id=current_user.id))
+        internal = form.is_internal.data and current_user.role_id in (1, 2, 3)
+        db.session.add(WorkOrderComment(work_order_id=wo.id, content=form.content.data, user_id=current_user.id,
+                                        is_internal=internal))
         wo.updated_at = datetime.now(timezone.utc)
         db.session.commit()
-        send_work_order_notification('comment', wo, commenter=current_user, comment_text=form.content.data)
-        flash('Comment added.', 'success')
+        send_work_order_notification('comment', wo, commenter=current_user, comment_text=form.content.data, internal=internal)
+        flash('Internal comment added. The requester cannot see it.' if internal else 'Comment added.', 'success')
     else:
         flash('Comment cannot be empty.', 'danger')
     return redirect(url_for('routes.edit_work_order', work_order_id=wo.id))

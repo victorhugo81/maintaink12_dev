@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% from 'includes/ui.html' import icon %}
+{% block content %}
+<div class="ui-narrow mx-auto mw">
+<div class="ui-page-head"><div><h1>Scan a label</h1><p>Open a room, building or asset from its QR label to report a problem or see open work.</p></div></div>
+<section class="ui-card ui-card-body sc-camera" aria-label="Camera">
+  <video id="scan-video" playsinline muted hidden aria-label="Camera picture"></video>
+  <button type="button" class="btn btn-primary btn-lg w-100" id="scan-start" hidden>{{ icon('qr_code_scanner') }}Start camera</button>
+  <button type="button" class="btn btn-outline-secondary w-100" id="scan-stop" hidden>{{ icon('close') }}Stop camera</button>
+  <p id="scan-status" role="status">Open your phone's own camera app and point it at the label. Then tap the link it shows.</p>
+</section>
+<form class="ui-card ui-card-body mt-3" method="get" action="{{ url_for('routes.search') }}" data-untracked>
+  <label for="scan-text">Or type the room number or asset tag</label>
+  <div class="d-flex flex-nowrap gap-2 mt-1"><input class="form-control" id="scan-text" name="q" required autocomplete="off"><button class="btn btn-outline-secondary">Find</button></div>
+</form>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scan.js') }}"></script>{% endblock %}

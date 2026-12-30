@@ -83,6 +83,16 @@
     window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   });
 
+  // "Back to the list" returns to the list as it was in this browser tab, with
+  // its filters and page. Forgotten when nobody is signed in.
+  try {
+    if (!nav) { sessionStorage.removeItem('list'); }
+    else if (document.querySelector('[data-work-order-list]')) { sessionStorage.setItem('list', window.location.search); }
+    else {
+      document.querySelectorAll('[data-back-to-list]').forEach(function (a) { a.search = sessionStorage.getItem('list') || ''; });
+    }
+  } catch (e) { /* storage blocked: the plain list */ }
+
   // Work order list: a bar of actions appears once rows are ticked
   var bulk = document.getElementById('bulk');
   if (bulk) {

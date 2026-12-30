@@ -30,7 +30,10 @@ until it is done.
   select them. **Collapse menu** at the bottom shrinks the menu to icons, for more room. Point at an icon
   to see its name.
 - **Search box at the top:** finds work orders, places and assets.
-- **New work order:** reports a problem. School staff see **Report a problem** instead.
+- **New work order:** reports a problem. School staff see **Report a problem** instead. On the page of a
+  building, room or asset, that place is filled in for you.
+- **Arrow beside New work order:** creates an inspection or a full work order. Administrators can also
+  create a maintenance plan or a project.
 - **Bell:** recent notifications. Select one to open the item.
 - **Your name:** your profile, notification choices, and **Log out**.
 
@@ -40,6 +43,17 @@ Select **Menu** at the bottom to open the full menu. The bar at the bottom has s
 you use most.
 
 <img src="images/phone_menu.png" alt="The menu open on a phone" width="300">
+
+### Scan a label
+
+Select **Scan** at the bottom of your phone.
+
+<img src="images/scan_start.png" alt="Scan page on a phone" width="300">
+
+- **If you see Start camera:** select it, allow the camera, and point it at the label.
+- **If not** (on iPhones, for example)**:** open the phone's own camera app, point it at the label and tap
+  the link.
+- **If the label is damaged:** type the room number or asset tag and select **Find**.
 
 ## Quick search
 

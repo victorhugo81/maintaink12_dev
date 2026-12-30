@@ -39,7 +39,7 @@ Select **Resume** when you continue.
 ## Add a note or photo
 
 Select **Note or photo**, write a note, take or choose a picture, and send it. Others see it on the
-work order.
+work order, including the requester. Tick **Internal** to keep a note between maintenance staff.
 
 ---
 

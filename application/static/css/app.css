@@ -191,6 +191,7 @@
 .ui-tabs a[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .ui-tabs :focus-visible { outline-offset: -3px; }
 .ui-tabs span { padding: 1px 7px; border-radius: 9px; background: var(--sunken); font-size: .75rem; }
+.ui-tabs .material-symbols-rounded { padding: 0; background: none; font-size: 1.125rem; }
 .ui-tabs .is-alert { background: var(--red-soft); color: var(--red); }
 .ui-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
 .ui-seg a { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; color: var(--text); font-weight: 500; }
@@ -207,6 +208,12 @@
 .ui-more > summary { list-style: none; }
 .ui-more > summary::-webkit-details-marker { display: none; }
 .ui-more-body { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.ui-save-filter[open] { flex-basis: 100%; }
+.ui-save-filter > summary { list-style: none; } .ui-save-filter > summary::-webkit-details-marker { display: none; }
+.ui-save-filter form { max-width: 380px; margin-top: 10px; } .ui-save-filter form > div { display: flex; gap: 8px; margin-top: 4px; }
+.ui-create-more { padding-inline: 6px; border-left-color: rgba(255, 255, 255, .35) !important; }
+.dropdown-item > .material-symbols-rounded { margin-right: 10px; color: var(--muted); }
+.sc-camera { display: grid; gap: 12px; } .sc-camera video { width: 100%; max-height: 60vh; border-radius: var(--r); background: var(--bar); object-fit: cover; }
 .ui-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 18px 12px; }
 
 /* ---- Tables: rows become cards on phones ------------------------------------ */
@@ -340,6 +347,9 @@
 .wo-activity p { margin-top: 3px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .wo-activity .wo-event { align-items: center; padding-block: 5px; color: var(--muted); }
 .wo-event .material-symbols-rounded { width: 30px; text-align: center; }
+.wo-activity .is-internal { border-left: 3px solid var(--amber); background: var(--amber-soft); padding-left: 15px; }
+.wo-split-panel .wo-activity .is-internal { padding-inline: 10px; }
+.ui-internal { display: inline-flex; align-items: center; gap: 3px; color: var(--amber); font-size: .75rem; font-weight: 600; } .ui-internal .material-symbols-rounded { font-size: 1rem; }
 .wo-composer { display: grid; gap: 8px; justify-items: end; padding: 14px 18px; border-top: 1px solid var(--line); }
 .wo-files li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
 .wo-files li > :first-child { flex: 1; min-width: 160px; overflow-wrap: anywhere; }

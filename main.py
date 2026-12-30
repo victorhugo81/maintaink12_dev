@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
-from flask import Flask, g
+from flask import Flask, g, request
 from flask_wtf.csrf import CSRFProtect
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
@@ -169,7 +169,8 @@ def create_app(config_name=None):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-        response.headers['Permissions-Policy'] = 'geolocation=(), microphone=(), camera=()'
+        camera = 'self' if request.endpoint == 'routes.scan_start' else ''  # only the scan page may ask for it
+        response.headers['Permissions-Policy'] = f'geolocation=(), microphone=(), camera=({camera})'
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{g.get('csp_nonce', '')}'; "

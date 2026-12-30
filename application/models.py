@@ -470,10 +470,23 @@ class WorkOrderComment(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_order.id', ondelete='CASCADE'), nullable=False, index=True)
     content = db.Column(db.Text, nullable=False)
+    is_internal = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())  # M&O staff only
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
 
     user = db.relationship('User')
+
+
+class SavedFilter(db.Model):
+    """A work order list one person saved under a name. `filters` holds only the
+    list's own filter fields, as a query string (routes._list_query)."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(40), nullable=False)
+    filters = db.Column(db.String(500), nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
+
+    __table_args__ = (db.UniqueConstraint('user_id', 'name', name='uq_saved_filter_user_name'),)
 
 
 class WorkOrderAttachment(db.Model):

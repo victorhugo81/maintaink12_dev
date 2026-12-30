@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% from 'includes/ui.html' import icon, status_pill, priority_tag, due, day, assignee %}
 {% set mine = not staff %}
+{% set saved_open = saved_filters|selectattr('active')|first %}
 {% block title %}{{ 'My requests' if mine else 'Work orders' }}{% endblock %}
 
 {% macro choice(name, label, options, current) %}
@@ -16,7 +17,7 @@
 {% endmacro %}
 
 {% block content %}
-<div class="ui-page-head">
+<div class="ui-page-head" data-work-order-list>
   <h1>{{ 'My requests' if mine else 'Work orders' }}</h1>
   <div class="ui-seg" role="group" aria-label="View">
     <a href="{{ view_urls.table }}"{% if view == 'table' %} aria-current="true"{% endif %}>{{ icon('table_rows') }}List</a>
@@ -27,10 +28,11 @@
 
 <div class="ui-card">
   {% if view != 'board' %}
-  <nav class="ui-tabs" aria-label="Saved views">
+  <nav class="ui-tabs" aria-label="Views">
     {% for tab in tabs %}
-    <a href="{{ tab.url }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.count is not none %}<span{% if tab.key == 'overdue' and tab.count %} class="is-alert"{% endif %}>{{ tab.count }}</span>{% endif %}</a>
+    <a href="{{ tab.url }}"{% if tab.active and not saved_open %} aria-current="page"{% endif %}>{{ tab.label }}{% if tab.count is not none %}<span{% if tab.key == 'overdue' and tab.count %} class="is-alert"{% endif %}>{{ tab.count }}</span>{% endif %}</a>
     {% endfor %}
+    {% for s in saved_filters %}<a href="{{ s.url }}"{% if s.active %} aria-current="page"{% endif %}>{{ icon('bookmark') }}{{ s.name }}</a>{% endfor %}
   </nav>
   {% endif %}
 
@@ -60,7 +62,21 @@
   <div class="ui-chips" aria-label="Active filters">
     {% for label, url in chips %}<a class="ui-chip" href="{{ url }}" aria-label="Remove filter: {{ label }}">{{ label }}{{ icon('close') }}</a>{% endfor %}
     <a class="btn btn-link" href="{{ url_for('routes.work_orders', view=view) }}">Clear all</a>
+    {% if view != 'board' and not saved_open %}
+    <details class="ui-save-filter"><summary class="btn btn-outline-secondary">{{ icon('bookmark_add') }}Save filter</summary>
+      <form method="post" action="{{ url_for('routes.save_work_order_filter') }}" data-untracked>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.query_string.decode() }}">
+        <label for="filter-name">Name</label>
+        <div><input class="form-control" id="filter-name" name="name" maxlength="40" required autocomplete="off"><button class="btn btn-primary">Save</button></div>
+      </form></details>
+    {% endif %}
   </div>
+  {% endif %}
+  {% if saved_open %}
+  <form class="ui-chips" method="post" action="{{ url_for('routes.delete_work_order_filter', filter_id=saved_open.id) }}" data-untracked>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary">{{ icon('bookmark_remove') }}Delete saved filter “{{ saved_open.name }}”</button>
+  </form>
   {% endif %}
 
   {% if view != 'board' %}
@@ -138,6 +154,7 @@
         <form id="wo-board-status-form-{{ wo.id }}" action="{{ url_for('routes.update_work_order_status_board', work_order_id=wo.id) }}" method="POST" hidden>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="status" value="{{ wo.status }}">
+          <input type="hidden" name="back" value="{{ request.query_string.decode() }}">
         </form>
         {% endif %}
       </article>

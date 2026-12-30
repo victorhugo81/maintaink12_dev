@@ -323,11 +323,12 @@ def add_my_job_note(work_order_id):
         flash(error, 'danger')
         return redirect(url_for('routes.my_work'))
     if text:
-        db.session.add(WorkOrderComment(work_order_id=wo.id, content=text, user_id=current_user.id))
+        internal = 'is_internal' in request.form
+        db.session.add(WorkOrderComment(work_order_id=wo.id, content=text, user_id=current_user.id, is_internal=internal))
     wo.updated_at = datetime.now(timezone.utc)
     db.session.commit()
     if text:
-        send_work_order_notification('comment', wo, commenter=current_user, comment_text=text)
+        send_work_order_notification('comment', wo, commenter=current_user, comment_text=text, internal=internal)
     flash(f"{'Note and photo' if text and has_photo else 'Photo' if has_photo else 'Note'} added to {wo.wo_number}.", 'success')
     return redirect(url_for('routes.my_work'))
 
@@ -560,6 +561,13 @@ def _describe_place(kind, place):
         return {'title': place.name, 'sub': place.facility_type or '', 'where': site.site_name}
     room = f', room {place.room.room_number}' if place.room else ''
     return {'title': place.asset_tag, 'sub': place.name, 'where': f'{place.facility.name}{room}'}
+
+
+@routes_blueprint.route('/scan')
+@login_required
+def scan_start():
+    """Point the camera at a label, or type what is on it (static/js/scan.js)."""
+    return render_template('scan_start.html', current_page_name='Scan a label')
 
 
 @routes_blueprint.route('/scan/<any(room, facility, asset):kind>/<int:place_id>')

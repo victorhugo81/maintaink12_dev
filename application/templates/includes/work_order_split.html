@@ -1,5 +1,5 @@
 {# Work order list beside the details of one. app.js swaps the panel without a full page load. #}
-{% from 'includes/ui.html' import icon, status_pill, priority_tag, due, assignee %}
+{% from 'includes/ui.html' import icon, status_pill, priority_tag, due, assignee, internal_tag %}
 <div class="wo-split">
   <ul class="wo-split-list" aria-label="Work orders">
     {% for wo in work_orders %}
@@ -38,7 +38,7 @@
     <h3>Latest activity</h3>
     <ul class="wo-activity">
       {% for e in selected_activity|reverse %}
-      <li><div><strong>{{ e.user.get_full_name() if e.user else 'System' }}</strong> <small class="ui-muted">{{ e.at | localtime('%b %-d, %-I:%M %p') }}</small>
+      <li{% if e.internal %} class="is-internal"{% endif %}><div><strong>{{ e.user.get_full_name() if e.user else 'System' }}</strong>{% if e.internal %} {{ internal_tag() }}{% endif %} <small class="ui-muted">{{ e.at | localtime('%b %-d, %-I:%M %p') }}</small>
         <p>{% if e.kind == 'comment' %}{{ e.text }}{% elif e.from %}Changed status from {{ e.from }} to {{ e.to }}.{% else %}Opened this work order.{% endif %}</p></div></li>
       {% endfor %}
     </ul>

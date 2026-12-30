@@ -7,8 +7,10 @@
   <ul id="palette-list" role="listbox" aria-label="Results">
     {% macro go(label, name, url) %}<li role="option" data-url="{{ url }}">{{ icon(name) }}<span>{{ label }}</span></li>{% endmacro %}
     {{ go('New work order' if staff else 'Report a problem', 'add', url_for('routes.request_work_order')) }}
+    {{ go('Scan a label', 'qr_code_scanner', url_for('routes.scan_start')) }}
     {{ go('Work orders' if staff else 'My requests', 'build', url_for('routes.work_orders')) }}
     {% if staff %}
+    {{ go('New inspection', 'checklist', url_for('routes.add_inspection')) }}
     {{ go('Overdue work orders', 'schedule', url_for('routes.work_orders', status_filter='open', due_filter='overdue')) }}
     {{ go('Unassigned work orders', 'person_off', url_for('routes.work_orders', status_filter='open', assigned_filter='unassigned')) }}
     {{ go('My work', 'assignment_ind', url_for('routes.my_work')) }}
@@ -25,6 +27,8 @@
     {{ go('Rooms', 'meeting_room', url_for('routes.rooms')) }}
     {{ go('Assets', 'precision_manufacturing', url_for('routes.assets')) }}
     {% if current_user.is_admin %}
+    {{ go('New maintenance plan', 'event_repeat', url_for('routes.add_maintenance_plan')) }}
+    {{ go('New project', 'construction', url_for('routes.add_project')) }}
     {{ go('Add user', 'person_add', url_for('routes.add_user')) }}
     {{ go('Users', 'group', url_for('routes.users')) }}
     {{ go('Settings', 'settings', url_for('routes.organization')) }}

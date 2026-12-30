@@ -16,6 +16,18 @@ Select **Work orders** in the menu.
 - **Column headings:** select one to sort.
 - **Row:** select the title to open the work order.
 
+### Save a filter
+
+![Naming a filter to save it](images/save_filter.png)
+
+1. Choose your filters, then select **Save filter**.
+2. Type a name and select **Save**. It becomes a tab beside the others, only for you.
+
+To change it, save other filters under the same name. To remove it, open its tab and select **Delete
+saved filter**. You can keep up to 20.
+
+The **Work orders** link at the top of a work order takes you back to the list as you left it.
+
 ### Change several at once
 
 ![Three work orders selected and the bar for changing them](images/bulk.png)
@@ -57,7 +69,7 @@ follow from it.
 
 ## New work order: full form
 
-Select the **Full work order** tab.
+Select the arrow beside **New work order**, then **Full work order**.
 
 ![Full work order form](images/add_work_order.png)
 
@@ -78,6 +90,8 @@ The **scheduled date** is when you plan to do the work. The **due date** is when
   changed; select **Save** to keep it or **Discard** to undo it. **More details** has the scheduled
   date, team, vendor, project, costs and resolution.
 - **Activity:** comments and status changes. Write a comment and select **Post comment**.
+- **Internal:** tick **Internal: only maintenance staff can see this** before posting to hide a comment
+  from the requester and other school staff. Notes on a status change are not hidden.
 - **Photos and files:** choose a JPG, PNG or PDF up to 12 MB, then select **Save** in the bar.
 
 These sections open when you select them:
@@ -91,6 +105,8 @@ These sections open when you select them:
 | Recurring issue | See similar work from the last 12 months |
 
 Removing a stock part from **Materials** puts it back in stock.
+
+![An internal comment marked with a lock](images/internal_comment.png)
 
 ## Change the status
 
